@@ -1,35 +1,30 @@
 # Notes for coding agents
 
 README.md says what the student wants to build and why. PLAN.md gives
-the steps with a check for each. This file says how to set things up,
-how to build and run the application, how to test it, how to make
+the steps with a check for each. This file says how to set things up
+and run them, how to implement and test the application, how to make
 changes, and what is the student's to decide.
 
 The student works in VS Code with a coding agent. Run the commands
 yourself, and tell the student only what they have to do with their
-own hands, such as allowing camera access, performing a gesture,
-opening a personal PDF or using the application while cooking.
+own hands, such as allowing camera access, opening a personal PDF,
+performing a gesture or using the application while cooking.
 
 Do not ask the student to write code, install dependencies, run
-terminal commands or fix technical errors that you can handle yourself.
+terminal commands or fix errors that you can handle yourself.
 
 ## Following the plan
 
-Follow PLAN.md one step at a time.
+Read README.md, PLAN.md and AGENTS.md before starting.
 
-- Read README.md, PLAN.md and AGENTS.md before starting.
-- Work only on the step the student asks for.
-- Do not implement later steps in advance.
-- Run the relevant tests before saying that a step is done.
+- Work on the step the student asks for, not on later steps.
+- Run the relevant tests and fix failures.
 - Tell the student what they need to check themselves.
-- Wait for the student's confirmation when a step requires a manual
-  check.
+- Wait for the student's confirmation when a manual check is required.
 - Commit the completed step once its checks have passed.
 
 A step is not done because you say it is done. It is done when
 the check passes.
-
-If a check fails, fix the problem before moving on.
 
 Do not change the requirements in README.md or PLAN.md without
 asking the student.
@@ -39,83 +34,71 @@ asking the student.
 Each step checks first, so the setup can be started again after
 VS Code is reopened.
 
-1. Check the operating system and the development tools available
-   on the computer.
-2. Check the current project folder and its contents. Keep the
-   existing README.md, PLAN.md, AGENTS.md and reference image.
-3. Check Git with `git --version` and `git status`. Initialise
-   the repository if needed. Do not initialise another repository
-   inside an existing one.
-4. Check GitHub CLI with `gh --version` and `gh auth status`.
-   Install it or prepare the login if needed. Ask the student
-   to complete the login in their browser if required.
-5. Ask the student for the repository name and visibility if
-   a GitHub repository does not already exist.
-6. Choose a simple technical stack that meets the requirements
-   below. Explain the choices to the student before implementing
-   them.
-7. Install the required development tools and dependencies.
-   Select compatible versions and keep a dependency lock file.
-8. Create a `.gitignore` before adding files to Git.
-9. Create the minimal web application and set up the test
-   environment.
-10. Create `LOG.md` if it does not already exist.
-11. Check that `docs/ui-reference.png` exists. If it is missing,
-    ask the student for the reference image. Do not invent a
-    replacement.
-12. Run the initial tests, build the application and start the
-    development server.
-13. Tell the student which address to open in their browser.
+1. Check the operating system, the available development tools
+   and the contents of the project folder.
+2. Check Git (`git --version`, `git status`) and GitHub CLI
+   (`gh --version`, `gh auth status`). Install or log in as needed.
+   Ask the student to complete the browser login if required.
+3. Initialise the Git repository if needed. If there is no GitHub
+   repository yet, ask the student for its name and visibility,
+   then create and configure it.
+4. Choose the technical stack, following the requirements below.
+   Explain your choices to the student before implementing them.
+5. Install the required tools and dependencies. Select compatible
+   versions and keep a dependency lock file.
+6. Create `.gitignore`, the minimal web application and the test
+   environment. Keep the existing project documents.
+7. Create `LOG.md` if it does not already exist.
+8. Run the initial tests, build the application and start the
+   development server. Tell the student which address to open.
 
-Keep the setup reproducible. Do not reinstall tools or recreate
-files that already exist and work.
+Do not recreate files, reinstall tools or initialise repositories
+that already exist and work.
 
 ## Technical approach
 
-Build a client-side web application for desktop and laptop
-computers.
+Build a client-side web application for desktop and laptop computers.
 
 Use:
 
-- PDF.js for PDF processing, page rendering and text extraction.
+- PDF.js for PDF rendering and text extraction.
 - MediaPipe Hand Landmarker for hand detection.
-- The browser's camera API (`getUserMedia`) for webcam access.
-- HTML and CSS for the interface.
-- JavaScript or TypeScript for the application logic.
+- The browser's `getUserMedia` API for webcam access.
+- HTML, CSS and JavaScript or TypeScript.
 
-TypeScript is preferred if it helps keep the code clear and
-maintainable.
-
+TypeScript is preferred if it helps keep the code clear.
 A frontend framework is not required. Use one only if it brings
-a clear benefit to this project. Explain why before adding it.
+a clear benefit to the project. A simple build tool such as Vite
+is sufficient.
 
-Choose a simple development and build tool, such as Vite.
+Check library and model compatibility before implementation.
+Keep dependency versions reproducible and explain any necessary
+updates.
 
-Do not introduce:
+There is no backend, database, authentication, cloud storage,
+external AI API or custom model training pipeline.
 
-- A backend.
-- A database.
-- User authentication.
-- Cloud storage.
-- External AI APIs.
-- A custom model training pipeline.
-- Unnecessary frameworks or dependencies.
+Keep the code simple and separate the following responsibilities:
 
-Check that the selected libraries and model assets are compatible
-with the browser and with each other.
+- User interface.
+- PDF processing and rendering.
+- Reader state and actions.
+- Camera access and hand detection.
+- Gesture recognition.
 
-Do not change dependency versions without a reason. If an update
-is needed, explain why and run the tests afterwards.
+Gesture recognition receives hand landmarks and produces reader
+actions. It should not depend on how the PDF or interface is rendered.
+
+Manual controls and gesture controls must use the same reader actions.
+
+Keep the gesture recognition logic testable without a physical webcam.
+Choose the detailed folder structure yourself. Do not introduce
+unnecessary abstractions or dependencies.
 
 ## Running the application
 
-Provide simple commands to:
-
-- Install the dependencies.
-- Start the development server.
-- Run the automated tests.
-- Build the application for production.
-- Preview the production build.
+Provide commands to install dependencies, start the development
+server, run tests, build the application and preview the build.
 
 If using npm, use the usual scripts where possible:
 
@@ -127,171 +110,84 @@ npm run build
 npm run preview
 ```
 
-Create and configure the scripts before using them. During the
-initial setup, use `npm install` to install the dependencies and
-generate the lock file if one does not exist.
+Configure these scripts before using them. During the first setup,
+use `npm install` if there is no lock file yet.
 
-Run the commands yourself from the repository folder.
+Run commands yourself from the repository folder. Document the
+actual commands in README.md.
 
-Document the actual commands in README.md once the technical
-stack has been chosen.
+Reuse the development server if it is already running.
+The student should only need to open the browser address you give them.
 
-The student should only need to open the browser address you
-give them.
+The webcam requires localhost or HTTPS. Do not work around browser
+security restrictions.
 
-If the development server is already running, reuse it when
-possible. Do not start several servers unnecessarily.
+## PDF reader and camera
 
-If the server stops or a command fails, inspect the error and
-fix the problem yourself.
+Implement the reader features described in README.md.
 
-The webcam requires a secure browser context, such as localhost
-or HTTPS. Do not work around browser security restrictions.
+- Keep the current document and reading state in memory.
+- Release the previous document's resources when it is closed
+  or replaced.
+- Render the pages needed for the current view, not the entire
+  document at once.
+- Preserve page proportions and page order.
+- Handle single-page documents, odd page counts and invalid files.
+- Keep page navigation and zoomed content within their boundaries.
+- Clear the previous search results when a new document is opened.
 
-## Organising the code
+Request camera access only when the student enables it.
 
-Keep the application simple, but separate the parts that have
-different responsibilities.
+Handle permission errors and unavailable cameras. Stop the video
+tracks and the hand detection loop when the camera is disabled.
+Release camera resources when the application is closed.
 
-The main parts are:
+Do not create several video processing loops at the same time.
 
-- The user interface.
-- PDF loading, rendering and text extraction.
-- Reader state and actions.
-- Camera access and video processing.
-- Hand landmark detection.
-- Gesture recognition.
-- Automated tests.
+The reader must remain usable without the webcam, and manual
+controls must remain available while gesture recognition is running.
 
-Keep gesture recognition separate from the PDF reader.
+Follow the interface description in README.md. Show the student
+the interface and let them decide what should change.
 
-The gesture recognition code receives hand landmarks and produces
-reader actions. It should not need to know how PDF pages are
-rendered or how the interface is organised.
+## Hand detection and gesture recognition
 
-Manual controls and gesture controls must use the same reader
-actions. Do not implement two separate ways of changing a page
-or changing the zoom.
+Use the pre-trained MediaPipe Hand Landmarker model to detect
+one hand and obtain its 21 landmarks.
 
-Keep gesture recognition logic testable without requiring a
-physical webcam.
+Support both the left and the right hand. There is no dataset
+to collect and no new model to train.
 
-Choose the detailed folder structure yourself. Do not create
-unnecessary layers of abstraction for a small application.
+Recognise gestures from hand posture, distances between landmarks
+and movement over time. Do not assume that Hand Landmarker directly
+recognises the custom gestures in README.md.
 
-## The PDF reader
-
-Use PDF.js to load and render local PDF files.
-
-- Keep only one document open at a time.
-- Keep the document and its reading state in memory.
-- Release the resources of the previous document when it is
-  closed or replaced.
-- Render the pages needed for the current view. Do not render
-  the entire document at once.
-- Preserve the correct page order and page proportions.
-- Handle documents with one page or an odd number of pages.
-- Handle invalid files and PDF loading errors.
-- Keep page navigation within the document's boundaries.
-- Keep the zoomed content accessible within the reading area.
-- Extract text for search using PDF.js.
-- Clear the previous document's search results when another
-  document is opened.
-
-Ask the student if a reader behaviour is not specified in
-README.md and requires a product decision.
-
-Do not add OCR, semantic search, PDF editing or annotation.
-
-The reader must work without a webcam.
-
-## The webcam
-
-Use the browser's camera API to access the webcam.
-
-- Request camera access only when the student enables it.
-- Display the live preview and the camera status.
-- Handle permission errors and unavailable cameras.
-- Stop the video tracks when the camera is disabled.
-- Stop the hand detection loop when the camera is disabled.
-- Release camera resources when the application is closed.
-- Do not create several video processing loops at the same time.
-
-The PDF reader must remain usable when camera access fails.
-
-Do not record, save or upload webcam images.
-
-## Hand detection
-
-Use MediaPipe Hand Landmarker with a pre-trained model.
-
-Detect one hand at a time and obtain its 21 landmarks.
-
-Support both the left and the right hand.
-
-Use the landmarks to recognise hand postures and movements
-over time. Do not assume that the model directly recognises
-the custom gestures described in README.md.
-
-There is no training dataset to collect and no new model
-to train.
-
-Keep hand detection separate from gesture recognition so that
-the two parts can be tested independently.
-
-Avoid running the model more often than necessary. The PDF
-reader and its manual controls should remain responsive while
-the model is running.
-
-Handle missing or unstable hand detections without triggering
-reader actions.
-
-## Gesture recognition
-
-Implement the gestures described in README.md.
-
-| Gesture | Reader action |
-| --- | --- |
-| Open palm, swipe left | Next pair of pages |
-| Open palm, swipe right | Previous pair of pages |
-| Thumb and index finger move apart | Zoom in |
-| Thumb and index finger move together | Zoom out |
-| Raised index finger moves | Move around the zoomed document |
-| Hold a V sign | Reset zoom |
-
-Recognise the gestures from the hand landmarks, using hand
-posture, distances between landmarks and movement over time.
-
-Do not use a single video frame to recognise a dynamic gesture.
+Do not recognise a dynamic gesture from a single video frame.
+Keep the application responsive while hand detection is running.
 
 ### Page turning
 
-Recognise an open palm before accepting a swipe.
+Recognise an open palm before accepting a swipe. Require a clear
+horizontal movement.
 
-Require a clear horizontal movement in the intended direction.
+A swipe to the student's left moves to the next pair of pages.
+A swipe to the student's right moves to the previous pair.
 
-A swipe to the student's left must move to the next pair of
-pages, and a swipe to the student's right must move to the
-previous pair of pages.
+Take the mirrored camera preview into account.
 
-Take the mirrored camera preview into account. The direction
-must be correct from the student's point of view.
-
-One intentional swipe must produce only one page-turning action.
-
+One intentional swipe produces one page-turning action.
 Require the gesture to end before accepting another swipe.
 
 ### Zoom
 
-Use the distance between the thumb and index finger to
-recognise zoom gestures.
+Use the change in distance between the thumb and index finger
+to recognise zoom gestures.
 
-Normalise the distance using the size of the detected hand
-where appropriate, so that moving closer to the camera is
-not interpreted as a zoom gesture by itself.
+Normalise this distance using the size of the detected hand,
+so that moving closer to the camera is not interpreted as a
+zoom gesture by itself.
 
-Distinguish zoom gestures from the pointing gesture.
-
+Distinguish the zoom posture from the pointing posture.
 Keep the zoom level within reasonable limits.
 
 ### Movement
@@ -299,308 +195,197 @@ Keep the zoom level within reasonable limits.
 Recognise the pointing posture with the index finger extended
 and the other fingers folded.
 
-Use the movement of the hand to move around the zoomed
-document.
-
-Only allow this action when the document is zoomed in.
-
-Stop the movement when the pointing posture is lost.
+Use the movement of the hand to move around the zoomed document.
+Only allow this action when the document is zoomed in and stop
+it when the pointing posture is lost.
 
 ### Reset zoom
 
-Recognise the V sign with the index and middle fingers
-extended and the other fingers folded.
+Recognise the V sign with the index and middle fingers extended
+and the other fingers folded.
 
-Require the posture to be held briefly before resetting
-the zoom.
-
-Do not repeatedly reset the zoom while the same posture
-is held.
+Require the posture to be held briefly. Do not repeatedly reset
+the zoom while the same posture is held.
 
 Only allow this action when the document is zoomed in.
 
-## Preventing accidental actions
+### Preventing accidental actions
 
-The student will use the application while cooking. Natural
-hand movements are not commands.
+Natural cooking movements are not commands.
 
-Start with simple mechanisms:
-
-- Require a stable hand posture before accepting a gesture.
-- Require sufficient movement for dynamic gestures.
-- Reject incomplete or ambiguous gestures.
+- Require a stable starting posture and sufficient movement.
+- Reject incomplete, unstable or ambiguous gestures.
 - Use a short cooldown where appropriate.
-- Require a gesture to end before accepting another discrete
-  action.
-- Cancel an unfinished gesture when hand detection is lost.
-- Reset the gesture state when the camera is disabled or
-  the document is closed or replaced.
+- Require a gesture to end before accepting another discrete action.
+- Cancel unfinished gestures when hand detection is lost.
+- Reset the gesture state when the camera is disabled or the
+  document is closed or replaced.
 - Do not produce reader actions when no PDF is open.
 
-Keep the gesture thresholds and timing parameters in one
-clearly identified place, rather than spreading them across
-the code.
-
-Give them clear names and document what they control.
+Keep gesture thresholds and timing parameters in one clearly
+identified place, with names that explain what they control.
 
 Choose reasonable initial values. These are starting values,
-not values that have been validated in real cooking conditions.
+not values validated in real cooking conditions.
 
-The student may ask to adjust them after testing.
+Do not add an activation gesture unless the student asks for one.
 
-Do not add an activation gesture unless the student asks
-for one.
+### Debugging
 
-## Debugging gestures
+Provide a temporary debug mode showing the hand landmarks,
+detected posture and recognised action.
 
-During development, provide a temporary debug mode that
-shows:
+Use it to help the student understand why a gesture works or fails.
+Keep it available for troubleshooting but disabled by default.
 
-- The detected hand landmarks.
-- The detected hand posture, when available.
-- The recognised gesture or reader action.
-
-Use this mode to help the student understand why a gesture
-works or fails.
-
-Do not show this information during normal use of the
-application.
-
-The final interface should not display gesture notifications
-or play sounds when gestures are recognised.
-
-Keep the debug mode available for later troubleshooting,
-but disabled by default.
-
-Do not save camera frames or landmark sequences unless the
-student explicitly requests a recording for a specific test.
-
-## The user interface
-
-
-Keep the general layout described in README.md:
-
-- A large reading area.
-- Two PDF pages displayed side by side.
-- A right sidebar with the webcam preview, camera controls
-  and PDF import controls.
-- Accessible manual reading controls.
-
-The document is the main focus of the interface.
-
-Do not add unnecessary menus, screens, animations or
-decorative elements.
-
-Show the student the interface and let them decide what
-should change.
-
-Do not redesign an interface that the student has already
-approved unless they ask for it.
+Do not add visual or audio gesture notifications during normal use.
 
 ## Testing
 
-Write tests as the application is built, not only at the end.
-
-Choose testing tools that fit the selected technical stack.
+Write tests as the application is built. Choose testing tools
+that fit the technical stack.
 
 Automate what can reasonably be automated, including:
 
-- Page navigation and document boundaries.
-- Zoom limits and reset behaviour.
-- Movement boundaries.
-- PDF search and document replacement.
+- PDF navigation, search and document replacement.
+- Zoom and movement boundaries.
 - Gesture recognition from known landmark sequences.
 - Prevention of repeated discrete actions.
 - Cancellation of unfinished gestures.
-- The connection between gesture actions and reader actions.
+- The connection between gestures and reader actions.
 
-Use small test PDF files with known content and page numbers.
-Create them yourself or use files that can legally be included
-in the repository.
+Use small test PDFs with known content. Create them yourself
+or use files that can legally be included in the repository.
 
-Do not use the student's personal cookbooks as committed
-test files.
-
-Use simulated hand landmarks or mocked camera input when
-appropriate.
-
-A simulated gesture test checks the recognition logic.
-It does not prove that the webcam and model recognise a real
-gesture correctly.
+Use simulated landmarks or mocked camera input where appropriate.
+A simulated gesture test checks the recognition logic. It does
+not prove that the webcam recognises a real gesture correctly.
 
 Real webcam tests and cooking tests require the student.
 
-For each step:
+Run the relevant tests after each change and the existing tests
+to check for regressions. Fix failures before moving on.
 
-1. Run the relevant automated tests.
-2. Fix any failures.
-3. Run the existing tests to check for regressions.
-4. Tell the student which manual checks to perform.
-5. Wait for the student's observations when a manual check
-   is required.
+Do not delete, weaken or skip a test just to make the tests pass.
+If the expected behaviour has changed, explain why the test
+needs to change.
 
-Never delete a test, weaken its assertions or skip a failing
-test just to make the test suite pass.
+Report the actual test results. If a test cannot be run, say why.
+Never claim that a manual check passed before the student confirms it.
 
-If a test must change because the expected behaviour has
-changed, explain why.
-
-Report the actual test results. Do not claim that a test
-passed if it was not run.
-
-If a test cannot be run, explain why.
-
-Do not invent recognition rates, performance measurements
-or results from manual tests.
+Do not invent observations, recognition rates or performance
+measurements.
 
 ## What the student decides
 
 Do not decide these for the student. Do the work around them
 once the student has decided.
 
-- What the application should do.
-- What the interface should look like.
+- What the application should do and what it should look like.
 - Which gestures are comfortable or difficult to perform.
 - What happens when the application is used while cooking.
-- Which problems are important enough to fix.
-- Which change to try next.
-- Whether a change improves the experience.
-- Whether to keep or undo a change.
+- Which problem to address and which change to try next.
+- Whether a change improves the experience and should be kept.
+- The reason for each change and the interpretation of its results.
 
-Answer when the student asks for ideas, and explain what a
-change would do, but let the student choose.
+Answer when the student asks for ideas, and explain what a change
+would do, but let them choose.
 
-Never make a product change the student did not ask for,
-even one that their words seem to point to. Ask first.
+Never make a product change the student did not ask for, even one
+that their words seem to point to. Ask first.
 
-Technical implementation details are yours to handle, as
-long as they respect the agreed requirements.
+Technical implementation details are yours to handle, as long as
+they respect the agreed requirements.
 
-The student's observations, reasons for changes and
-interpretation of results must come from the student.
-
-Ask with an open question, not with wordings to choose from,
-and write down what the student says. Do not make one up.
+Ask for observations with an open question, not with wordings
+to choose from, and write down what the student says.
+Do not make one up.
 
 ## Making a change
 
-1. Understand exactly what the student wants to change.
-   Ask if the request is unclear.
-2. Check the current Git status and identify the working
-   version before making the change.
-3. If the student asks for ideas only, explain the possible
-   changes without modifying the code.
-4. Change only what the student asked for.
-5. Show the student the relevant `git diff` and say in a
-   short explanation what the change does.
-6. Run the relevant tests and fix any failures.
-7. Run the existing tests to check for regressions.
-8. Ask the student to try the change if it affects the
-   interface or gesture behaviour.
-9. Record the student's reason and observations in `LOG.md`.
-10. Commit the change once the checks have passed.
+1. Understand what the student wants to change. Ask if unclear.
+   If the student asks for ideas only, do not modify the code.
+2. Check `git status` and identify the current working version.
+3. Change only what the student asked for.
+4. Show the relevant `git diff` and explain in a short sentence
+   what the change does.
+5. Run the relevant tests and check for regressions.
+6. Ask the student to try the change if it affects the interface
+   or gesture behaviour.
+7. Record the student's reason and observations in `LOG.md`.
+8. Commit the change once the checks have passed.
 
-Do not combine several independent improvements in one
-change.
+Do not combine several independent improvements in one change
+or refactor unrelated code while fixing a problem.
 
-Do not refactor unrelated code while fixing a problem.
+If the student decides that a change does not help, ask whether
+to undo it.
 
-If the student decides that a change does not help, ask
-whether to undo it. Keep the Git history.
-
-## Keeping track of the project
+## Git and GitHub
 
 Use Git throughout the project, not only at the end.
 
-Make a commit:
+Make a commit after each completed step of PLAN.md, each tested
+improvement and each separate validated bug fix.
 
-- After the initial setup works.
-- After each completed step of PLAN.md.
-- After each tested improvement.
-- After a separate bug fix, when appropriate.
-- Before starting a change if the current working version
-  contains validated changes that have not been committed.
-- When new observations or decisions are added to LOG.md
-  separately from a code change.
+Commit the current working version before starting a new change
+if it contains validated changes that have not been committed.
 
-Each commit should represent one understandable change
-or one working milestone.
+Commit new observations in `LOG.md` separately when they are
+not part of a code change.
 
-Use short, descriptive commit messages.
+Each commit should represent one understandable change or
+one working milestone.
 
-For example:
+Use short, descriptive commit messages, for example:
 
 ```
 Set up the web application
-Build the initial reader interface
 Add PDF loading and two-page rendering
 Implement manual page navigation
-Add PDF text search
 Connect webcam controls
 Integrate MediaPipe Hand Landmarker
 Recognise swipe gestures
-Recognise zoom and movement gestures
 Connect gestures to reader actions
 Reduce accidental page turns
 Record first cooking test observations
 ```
 
-Before committing:
+Before committing, review the changes:
 
 ```
 git status
 git diff
 ```
 
-Review the changes. Stage only the files that belong to
-the current change.
-
-Review the staged changes before committing:
+Stage only the files that belong to the current change, then:
 
 ```
 git diff --cached
 git commit -m "<short description>"
 ```
 
-Do not commit unrelated files, secrets, personal documents,
-temporary files or generated build files.
+Do not create empty commits or commit a step as completed
+before its checks have passed.
 
-Do not create empty commits.
-
-Do not commit a step as completed if its checks have not
-passed.
-
-Tell the student the commit message and its short hash
-after each completed commit.
+Tell the student the commit message and its short hash.
 
 Push completed milestones to GitHub once the remote repository
 has been configured and the student has approved it.
 
-Do not rewrite Git history, force push, delete branches or
-discard the student's changes without asking first.
-
-If a change needs to be undone, prefer a new commit that
-reverts the change rather than rewriting history.
+Do not rewrite Git history, force push or discard the student's
+changes without asking. Prefer a revert commit when undoing
+a committed change.
 
 ## LOG.md
 
-Keep a simple record of the development and improvement
-process.
+Keep a record of the development and improvement process.
 
-Create `LOG.md` during the first setup if it does not
-already exist.
+For each completed step, record the date, what was implemented,
+the actual checks and their results, and any remaining problems.
 
-For each completed development step, record:
-
-- The date.
-- The step.
-- What was implemented.
-- The actual test results.
-- Any remaining problems.
-- The commit reference, when available.
-
-For each improvement based on the student's experience,
-use the following format:
+For each improvement based on the student's experience, use
+the following format:
 
 ```
 ## YYYY-MM-DD — Short name of the change
@@ -622,123 +407,75 @@ What the student observed when trying the new version.
 
 Decision:
 Whether the student wants to keep the change.
-
-Commit:
-The commit reference.
 ```
 
-The observation, reason, experience after the change and
-decision must come from the student.
+The observation, reason, experience after the change and decision
+come from the student. The technical changes and automated test
+results come from the agent.
 
-The agent can write down the technical changes and test
-results itself.
+If the student has not tested a change yet, leave the corresponding
+observation pending.
 
-If the student has not tested a change yet, leave the
-corresponding observation pending. Do not fill it in with
-an expected result.
-
-Keep the student's original meaning when recording their
-observations.
-
-Do not remove earlier observations because a later change
-worked better.
+Keep the student's original meaning and do not remove earlier
+observations because a later change worked better.
 
 ## Privacy and repository contents
 
-Process PDF files and webcam images locally in the browser.
+Process PDF files, webcam images and hand landmarks locally
+in the browser. Do not send them to an external service.
 
-Do not send PDF contents, webcam images or hand landmarks
-to an external service.
+Downloading dependencies and pre-trained model assets is allowed.
+Uploading the student's data is not.
 
-Do not add analytics or telemetry.
+Do not record webcam images, add analytics or telemetry, or
+permanently store personal documents and reading positions.
 
-Downloading application dependencies and pre-trained model
-assets is allowed. Sending the student's data to those
-services is not.
+Commit the source code, dependency configuration and lock files,
+tests, non-private test files and project documentation.
 
-Do not store personal PDF files or reading positions
-permanently.
+Do not commit personal PDFs, private screenshots, credentials,
+authentication tokens, installed dependencies, caches or generated
+build folders.
 
-The repository should contain:
-
-- Application source code.
-- Dependency configuration and lock files.
-- Tests and non-private test files.
-- README.md, PLAN.md, AGENTS.md and LOG.md.
-- The interface reference image, if it is safe to share.
-- The configuration needed to build and run the application.
-
-Do not commit:
-
-- Personal PDF files.
-- Webcam recordings or screenshots containing private data.
-- Authentication tokens or credentials.
-- Installed dependency folders such as `node_modules/`.
-- Temporary files, caches or generated build folders.
-
-Configure `.gitignore` accordingly.
-
-Check the repository contents before pushing to GitHub.
+Configure `.gitignore` accordingly and review the repository
+contents before pushing.
 
 ## When something fails
 
-Read the actual error message before making changes.
+Read the actual error message and find the cause of the problem.
+Check library versions and documentation when needed.
 
-Find the cause of the problem rather than trying unrelated
-fixes.
+Run the commands and fix technical errors yourself.
 
-Check the installed library versions and their documentation
-when necessary.
+If the problem requires an action that only the student can perform,
+tell them exactly what to do.
 
-If a command fails, do not ask the student to run the same
-command themselves.
+If a problem cannot be solved, explain what is blocking the step
+and what has already been tried.
 
-If the problem requires an action that only the student
-can perform, tell them exactly what to do.
-
-For example:
-
-- Allow camera access in the browser.
-- Open a local PDF.
-- Complete the GitHub login.
-- Perform a specific gesture in front of the webcam.
-- Restart VS Code if a newly installed tool requires it.
-
-If a problem cannot be solved, explain what is blocking
-the step and what has already been tried.
-
-Do not silently replace an agreed technology or remove a
-feature to get around a problem. Ask the student first.
+Do not silently replace an agreed technology or remove a feature
+to get around a problem. Ask the student first.
 
 ## Preparing the final version
 
 When the student asks to prepare the final version:
 
 1. Review the application against README.md.
-2. Run all automated tests.
-3. Build the application and check that the production
-   build starts correctly.
-4. Ask the student to perform the final manual checks
-   in PLAN.md.
-5. Check that the temporary debug mode is disabled by
-   default.
-6. Check that personal data is not stored or uploaded.
-7. Check that the installation and usage instructions
-   in README.md are complete.
-8. Check that the project can be installed and run from
-   a clean copy of the repository.
-9. Check that LOG.md contains the actual observations,
-   changes and decisions.
-10. Document any remaining limitations.
-11. Review the repository contents and Git status.
-12. Commit and push the final version to GitHub.
+2. Run all tests and check the production build.
+3. Complete the final manual checks in PLAN.md with the student.
+4. Check that debug mode is disabled by default and that personal
+   data is not stored or uploaded.
+5. Complete the installation and usage instructions in README.md.
+6. Check that the application can be installed and run from a
+   clean copy of the repository.
+7. Check LOG.md and document any remaining limitations.
+8. Review the repository contents, commit and push to GitHub.
 
-Tell the student which requirements are met, which checks
-passed and which limitations remain.
+Tell the student which requirements are met, which checks passed
+and which limitations remain.
 
-Do not claim that the application is complete if a required
-check has not passed.
+Do not claim that the application is complete if a required check
+has not passed.
 
-Do not invent academic submission requirements. Follow
-the actual final project instructions when the student
-provides them.
+Follow the actual academic submission instructions when the
+student provides them.
