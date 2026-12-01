@@ -139,34 +139,13 @@ Check:
 - Resetting the zoom restores the initial view.
 - The tests pass.
 
-## Step 5. Search inside the document
+At this point, the reader should support the manual actions needed
+for gesture control.
 
-```
-Implement text search using the text available in the PDF.
+The priority is now to make these actions work without touching
+the computer. Text search will be implemented later.
 
-Allow me to enter a word or phrase, see the matching pages
-and navigate to a result.
-
-Handle searches with no results.
-
-Do not add OCR or AI-based search.
-
-Write and run the tests for this step.
-```
-
-Open a cookbook and search for a recipe or an ingredient.
-
-Check:
-- Searching for text that exists in the PDF returns matching pages.
-- Selecting a result displays the corresponding page.
-- Searching for text that does not exist shows a clear message.
-- Opening another PDF clears the previous search results.
-- The tests pass.
-
-At this point, the application should work as a normal PDF reader,
-without using the webcam.
-
-## Step 6. Connect the webcam
+## Step 5. Connect the webcam
 
 ```
 Implement the webcam controls.
@@ -190,7 +169,7 @@ Check:
 - You can enable the camera again.
 - Denying camera permission does not prevent manual PDF reading.
 
-## Step 7. Detect the hand
+## Step 6. Detect the hand
 
 ```
 Integrate MediaPipe Hand Landmarker.
@@ -221,7 +200,7 @@ Check:
 If the detection does not work well, tell the agent what you see
 before moving on.
 
-## Step 8. Recognise page-turning gestures
+## Step 7. Recognise page-turning gestures
 
 ```
 Implement the page-turning gestures described in README.md:
@@ -253,7 +232,7 @@ Check:
 - Small movements and incomplete gestures do not produce an action.
 - The tests pass.
 
-## Step 9. Recognise zoom and movement gestures
+## Step 8. Recognise zoom and movement gestures
 
 ```
 Implement the remaining gestures described in README.md:
@@ -286,7 +265,7 @@ Check:
 - The page-turning gestures still work.
 - The tests pass.
 
-## Step 10. Connect the gestures to the PDF reader
+## Step 9. Connect the gestures to the PDF reader
 
 ```
 Connect the recognised gestures to the PDF reader actions.
@@ -318,7 +297,7 @@ Check:
 - No gesture controls the reader when the camera is disabled.
 - The tests pass.
 
-## Step 11. Check for accidental gestures
+## Step 10. Check for accidental gestures
 
 Not just a coding step. You need to try this yourself.
 
@@ -355,6 +334,35 @@ Ask for one specific correction at a time, then repeat the check.
 
 Do not assume that the application will never make a mistake just
 because this check passes.
+## Step 11. Search inside the document
+
+```
+Implement text search using the text available in the PDF.
+
+Allow me to enter a word or phrase, see the matching pages
+and navigate to a result.
+
+Handle searches with no results.
+
+Do not add OCR or AI-based search.
+
+Keep all existing manual and gesture controls working.
+
+Write and run the tests for this step.
+```
+
+Open a cookbook and search for a recipe or an ingredient.
+
+Check:
+- Searching for text that exists in the PDF returns matching pages.
+- Selecting a result displays the corresponding page.
+- Searching for text that does not exist shows a clear message.
+- Opening another PDF clears the previous search results.
+- The manual and gesture controls still work.
+- The tests pass.
+
+At this point, the application should be ready to use while cooking.
+
 
 ## Step 12. Use the application while cooking
 
