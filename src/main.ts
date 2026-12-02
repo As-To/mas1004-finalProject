@@ -13,6 +13,12 @@ import {
   renderPageToCanvas,
 } from './pdfReader';
 import { getCameraErrorMessage, stopCameraStream } from './camera';
+import {
+  clearHandDebug,
+  createHandLandmarker,
+  drawHandDebug,
+} from './handDetection';
+import type { HandLandmarker } from '@mediapipe/tasks-vision';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 
@@ -114,6 +120,7 @@ app.innerHTML = `
           </div>
           <div class="camera-preview" aria-label="Camera preview placeholder">
             <video id="camera-video" playsinline muted hidden></video>
+            <canvas id="hand-debug-overlay" class="hand-debug-overlay" hidden></canvas>
             <div id="camera-empty">
               <span class="camera-placeholder-icon" aria-hidden="true">&#9673;</span>
               <span>Camera preview</span>
@@ -122,6 +129,7 @@ app.innerHTML = `
           <div class="camera-actions">
             <button id="camera-toggle" class="secondary-button full-width" type="button">Enable camera</button>
             <p id="camera-message" class="feature-note">Camera access starts only when enabled.</p>
+            <label class="debug-toggle"><input id="debug-toggle" type="checkbox" /> Show hand landmarks</label>
           </div>
         </section>
 
@@ -161,6 +169,8 @@ const cameraEmpty = document.querySelector<HTMLDivElement>('#camera-empty');
 const cameraToggle = document.querySelector<HTMLButtonElement>('#camera-toggle');
 const cameraStatus = document.querySelector<HTMLSpanElement>('.camera-status');
 const cameraMessage = document.querySelector<HTMLParagraphElement>('#camera-message');
+const handDebugOverlay = document.querySelector<HTMLCanvasElement>('#hand-debug-overlay');
+const debugToggle = document.querySelector<HTMLInputElement>('#debug-toggle');
 const book = document.querySelector<HTMLDivElement>('#book');
 const bookShell = document.querySelector<HTMLDivElement>('.book-shell');
 const emptyState = document.querySelector<HTMLDivElement>('#book-empty-state');
@@ -174,6 +184,9 @@ let currentPage = 1;
 let renderVersion = 0;
 let zoomLevel = INITIAL_ZOOM;
 let cameraStream: MediaStream | null = null;
+let handLandmarker: HandLandmarker | null = null;
+let handDetectionFrame: number | null = null;
+let handDetectionSession = 0;
 
 function getPageFitSpace(): { width: number; height: number } {
   if (!bookShell) return { width: 100, height: 100 };
@@ -379,6 +392,7 @@ pageInput?.addEventListener('change', () => {
 });
 
 function setCameraOff(message = 'Camera access starts only when enabled.'): void {
+  stopHandDetection();
   stopCameraStream(cameraStream);
   cameraStream = null;
   if (cameraVideo) {
@@ -393,6 +407,60 @@ function setCameraOff(message = 'Camera access starts only when enabled.'): void
     cameraToggle.textContent = 'Enable camera';
   }
   if (cameraMessage) cameraMessage.textContent = message;
+}
+
+function stopHandDetection(): void {
+  handDetectionSession += 1;
+  if (handDetectionFrame !== null) {
+    cancelAnimationFrame(handDetectionFrame);
+    handDetectionFrame = null;
+  }
+  handLandmarker?.close();
+  handLandmarker = null;
+  if (handDebugOverlay) clearHandDebug(handDebugOverlay);
+}
+
+async function startHandDetection(): Promise<void> {
+  if (!cameraVideo || !cameraStream) return;
+
+  stopHandDetection();
+  const session = handDetectionSession;
+  if (cameraMessage) cameraMessage.textContent = 'Loading hand model…';
+
+  try {
+    const detector = await createHandLandmarker();
+    if (session !== handDetectionSession || !cameraStream) {
+      detector.close();
+      return;
+    }
+
+    handLandmarker = detector;
+    if (cameraMessage) cameraMessage.textContent = 'Hand detection is active. Debug landmarks are optional.';
+    let lastVideoTime = -1;
+
+    const detectFrame = (): void => {
+      if (session !== handDetectionSession || !handLandmarker || !cameraVideo || !cameraStream) return;
+
+      if (cameraVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && cameraVideo.currentTime !== lastVideoTime) {
+        lastVideoTime = cameraVideo.currentTime;
+        const result = handLandmarker.detectForVideo(cameraVideo, performance.now());
+        if (debugToggle?.checked && handDebugOverlay) {
+          drawHandDebug(handDebugOverlay, result, cameraVideo.videoWidth, cameraVideo.videoHeight);
+        } else if (handDebugOverlay) {
+          clearHandDebug(handDebugOverlay);
+        }
+      }
+
+      handDetectionFrame = requestAnimationFrame(detectFrame);
+    };
+
+    detectFrame();
+  } catch {
+    if (session === handDetectionSession) {
+      if (cameraMessage) cameraMessage.textContent = 'Camera is active, but the hand model could not be loaded.';
+      if (handDebugOverlay) clearHandDebug(handDebugOverlay);
+    }
+  }
 }
 
 async function enableCamera(): Promise<void> {
@@ -424,6 +492,7 @@ async function enableCamera(): Promise<void> {
       cameraToggle.textContent = 'Disable camera';
     }
     if (cameraMessage) cameraMessage.textContent = 'Camera preview is active. Hand detection comes later.';
+    void startHandDetection();
   } catch (error) {
     setCameraOff(getCameraErrorMessage(error));
     if (cameraStatus) cameraStatus.textContent = 'Error';
@@ -435,7 +504,15 @@ cameraToggle?.addEventListener('click', () => {
   else void enableCamera();
 });
 
-window.addEventListener('beforeunload', () => stopCameraStream(cameraStream));
+debugToggle?.addEventListener('change', () => {
+  if (handDebugOverlay) handDebugOverlay.hidden = !debugToggle.checked;
+  if (!debugToggle.checked && handDebugOverlay) clearHandDebug(handDebugOverlay);
+});
+
+window.addEventListener('beforeunload', () => {
+  stopHandDetection();
+  stopCameraStream(cameraStream);
+});
 
 zoomOutButton?.addEventListener('click', () => void setZoom(zoomLevel - ZOOM_STEP));
 zoomInButton?.addEventListener('click', () => void setZoom(zoomLevel + ZOOM_STEP));

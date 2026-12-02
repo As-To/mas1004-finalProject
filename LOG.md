@@ -60,6 +60,26 @@ Pending student visual comparison with an opened PDF.
 Decision:
 Pending student confirmation.
 
+## 2026-12-02 — Detect hand landmarks
+
+Observation:
+The camera preview worked, but hand detection and landmark visualization were not yet implemented.
+
+Reason:
+Integrate the pre-trained MediaPipe Hand Landmarker so one hand can be detected locally from the live camera stream before gesture recognition is added.
+
+Change:
+Added the official local Hand Landmarker model, MediaPipe Tasks Vision setup in `VIDEO` mode with one hand, a single cancellable video-frame loop, and cleanup when the camera is disabled or the page closes. Added an optional debug checkbox that overlays the detected 21-point hand landmarks and connections on the mirrored preview. No gesture classification or PDF control was added.
+
+Checks:
+`npm test` passed with 4 test files and 14 tests. `npm run build` passed. The build includes the local model path and MediaPipe runtime integration.
+
+After the change:
+Pending student check: enable the camera, wait for the model, move either hand in view, toggle debug landmarks, and remove the hand.
+
+Decision:
+Pending student confirmation.
+
 ## 2026-12-02 — Connect webcam controls
 
 Observation:
