@@ -1,4 +1,5 @@
 import './style.css';
+import { PdfDocumentManager, getPagePair, renderPageToCanvas } from './pdfReader';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 
@@ -13,7 +14,7 @@ app.innerHTML = `
         <p class="eyebrow">Hands-free reading</p>
         <h1>Digital Cookbook</h1>
       </div>
-      <div class="document-state" role="status">
+      <div id="document-state" class="document-state" role="status" aria-live="polite">
         <span class="state-dot"></span>
         No document open
       </div>
@@ -26,39 +27,38 @@ app.innerHTML = `
             <p class="section-label">Reading area</p>
             <h2 id="reader-heading">Your open book</h2>
           </div>
-          <span class="page-count">Pages — / —</span>
+          <span id="page-count" class="page-count">Pages &mdash; / &mdash;</span>
         </div>
 
         <div class="book-stage" aria-label="Two-page document preview">
-          <article class="page-placeholder">
-            <span class="page-number">01</span>
-            <div class="placeholder-copy">
-              <span class="placeholder-icon">⌁</span>
+          <div class="book-shell">
+            <div id="book-empty-state" class="book-empty-state">
+              <span class="placeholder-icon">&#8761;</span>
               <p>Import a PDF to begin reading</p>
             </div>
-          </article>
-          <div class="book-spine" aria-hidden="true"></div>
-          <article class="page-placeholder">
-            <span class="page-number">02</span>
-            <div class="placeholder-copy">
-              <span class="placeholder-icon">⌁</span>
-              <p>Your second page will appear here</p>
+            <div id="book" class="book" hidden>
+              <div class="page left">
+                <canvas id="page-canvas-one" class="page-canvas"></canvas>
+              </div>
+              <div class="page right">
+                <canvas id="page-canvas-two" class="page-canvas"></canvas>
+              </div>
             </div>
-          </article>
+          </div>
         </div>
 
         <nav class="reader-controls" aria-label="Manual reading controls">
-          <button class="icon-button" type="button" disabled aria-label="Previous pages">←</button>
+          <button class="icon-button" type="button" disabled aria-label="Previous pages">&larr;</button>
           <label class="page-jump">
             <span>Page</span>
             <input type="number" value="1" min="1" disabled aria-label="Current page" />
-            <span>of —</span>
+            <span>of &mdash;</span>
           </label>
-          <button class="icon-button" type="button" disabled aria-label="Next pages">→</button>
+          <button class="icon-button" type="button" disabled aria-label="Next pages">&rarr;</button>
           <span class="control-divider" aria-hidden="true"></span>
-          <button class="secondary-button" type="button" disabled>−</button>
+          <button class="secondary-button" type="button" disabled>&minus;</button>
           <span class="zoom-level">100%</span>
-          <button class="secondary-button" type="button" disabled>＋</button>
+          <button class="secondary-button" type="button" disabled>&plus;</button>
           <button class="reset-button" type="button" disabled>Reset view</button>
         </nav>
       </section>
@@ -70,14 +70,18 @@ app.innerHTML = `
               <p class="section-label">Document</p>
               <h2 id="document-title">Open a cookbook</h2>
             </div>
-            <span class="card-icon" aria-hidden="true">▤</span>
+            <span class="card-icon" aria-hidden="true">&#9647;</span>
           </div>
-          <p class="card-description">Choose a PDF stored on this computer. It will stay in the browser only.</p>
-          <button class="primary-button" type="button" disabled>
-            <span aria-hidden="true">＋</span>
-            Import PDF
-          </button>
-          <p class="feature-note">PDF importing comes in the next step.</p>
+          <p id="document-description" class="card-description">Choose a PDF stored on this computer. It will stay in the browser only.</p>
+          <input id="pdf-input" type="file" accept="application/pdf,.pdf" hidden />
+          <div class="document-actions">
+            <button id="import-pdf" class="primary-button" type="button">
+              <span aria-hidden="true">&plus;</span>
+              Import PDF
+            </button>
+            <button id="close-pdf" class="secondary-button full-width" type="button" hidden>Close document</button>
+          </div>
+          <p id="document-message" class="feature-note" role="alert">PDF files are processed locally in this browser.</p>
         </section>
 
         <section class="sidebar-card camera-card" aria-labelledby="camera-title">
@@ -89,7 +93,7 @@ app.innerHTML = `
             <span class="camera-status">Off</span>
           </div>
           <div class="camera-preview" aria-label="Camera preview placeholder">
-            <span class="camera-placeholder-icon" aria-hidden="true">◉</span>
+            <span class="camera-placeholder-icon" aria-hidden="true">&#9673;</span>
             <span>Camera preview</span>
           </div>
           <div class="camera-actions">
@@ -99,10 +103,161 @@ app.innerHTML = `
         </section>
 
         <div class="privacy-note">
-          <span aria-hidden="true">✦</span>
+          <span aria-hidden="true">&#10022;</span>
           <p>Documents and camera data stay local to this browser.</p>
         </div>
       </aside>
     </div>
   </main>
 `;
+
+const documentManager = new PdfDocumentManager();
+const fileInput = document.querySelector<HTMLInputElement>('#pdf-input');
+const importButton = document.querySelector<HTMLButtonElement>('#import-pdf');
+const closeButton = document.querySelector<HTMLButtonElement>('#close-pdf');
+const documentState = document.querySelector<HTMLDivElement>('#document-state');
+const documentTitle = document.querySelector<HTMLHeadingElement>('#document-title');
+const documentDescription = document.querySelector<HTMLParagraphElement>('#document-description');
+const documentMessage = document.querySelector<HTMLParagraphElement>('#document-message');
+const pageCount = document.querySelector<HTMLSpanElement>('#page-count');
+const pageInput = document.querySelector<HTMLInputElement>('.page-jump input');
+const book = document.querySelector<HTMLDivElement>('#book');
+const bookShell = document.querySelector<HTMLDivElement>('.book-shell');
+const emptyState = document.querySelector<HTMLDivElement>('#book-empty-state');
+const pageCanvases = [
+  document.querySelector<HTMLCanvasElement>('#page-canvas-one'),
+  document.querySelector<HTMLCanvasElement>('#page-canvas-two'),
+];
+
+let currentPage = 1;
+let renderVersion = 0;
+
+function getPageFitSpace(): { width: number; height: number } {
+  if (!bookShell) return { width: 100, height: 100 };
+
+  return {
+    width: Math.max(bookShell.clientWidth / 2, 100),
+    height: Math.max(bookShell.clientHeight, 100),
+  };
+}
+
+function setDocumentState(message: string, isOpen: boolean): void {
+  if (documentState) {
+    documentState.innerHTML = `<span class="state-dot"></span>${message}`;
+  }
+  if (closeButton) closeButton.hidden = !isOpen;
+  if (pageInput) pageInput.disabled = !isOpen;
+}
+
+function showEmptyState(message: string): void {
+  if (book) book.hidden = true;
+  if (emptyState) {
+    emptyState.innerHTML = `<span class="placeholder-icon">&#8761;</span><p>${message}</p>`;
+    emptyState.hidden = false;
+  }
+  for (const canvas of pageCanvases) {
+    if (!canvas) continue;
+    canvas.style.visibility = 'hidden';
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+async function renderCurrentPair(): Promise<void> {
+  const document = documentManager.document;
+  if (!document) return;
+
+  const version = ++renderVersion;
+  const [firstPage, secondPage] = getPagePair(currentPage, document.pdf.numPages);
+  const pages = [firstPage, secondPage];
+
+  if (book) book.hidden = false;
+  if (emptyState) emptyState.hidden = true;
+  const pageFitSpace = getPageFitSpace();
+
+  for (let index = 0; index < pageCanvases.length; index += 1) {
+    const canvas = pageCanvases[index];
+    const pageNumber = pages[index];
+    if (!canvas) continue;
+
+    if (pageNumber === null) {
+      canvas.style.visibility = 'hidden';
+      canvas.width = 0;
+      canvas.height = 0;
+      continue;
+    }
+
+    canvas.style.visibility = 'visible';
+    try {
+      await renderPageToCanvas(
+        document.pdf,
+        pageNumber,
+        canvas,
+        pageFitSpace.width,
+        pageFitSpace.height,
+      );
+    } catch (error) {
+      if (version === renderVersion) {
+        showEmptyState('This page could not be rendered');
+      }
+      throw error;
+    }
+  }
+}
+
+function setOpenDocumentInterface(fileName: string, totalPages: number): void {
+  setDocumentState(fileName, true);
+  if (documentTitle) documentTitle.textContent = fileName;
+  if (documentDescription) documentDescription.textContent = `${totalPages} page${totalPages === 1 ? '' : 's'} ready to read.`;
+  if (documentMessage) documentMessage.textContent = 'You can replace this document at any time.';
+  if (pageCount) pageCount.textContent = `Pages 1–${Math.min(2, totalPages)} of ${totalPages}`;
+  if (pageInput) {
+    pageInput.value = '1';
+    pageInput.max = String(totalPages);
+  }
+}
+
+function setClosedDocumentInterface(): void {
+  currentPage = 1;
+  renderVersion += 1;
+  setDocumentState('No document open', false);
+  if (documentTitle) documentTitle.textContent = 'Open a cookbook';
+  if (documentDescription) documentDescription.textContent = 'Choose a PDF stored on this computer. It will stay in the browser only.';
+  if (documentMessage) documentMessage.textContent = 'PDF files are processed locally in this browser.';
+  if (pageCount) pageCount.textContent = 'Pages — / —';
+  if (pageInput) {
+    pageInput.value = '1';
+    pageInput.removeAttribute('max');
+  }
+  showEmptyState('Import a PDF to begin reading');
+}
+
+importButton?.addEventListener('click', () => fileInput?.click());
+
+fileInput?.addEventListener('change', async () => {
+  const file = fileInput.files?.[0];
+  if (!file) return;
+
+  setDocumentState('Opening document…', false);
+  if (documentMessage) documentMessage.textContent = 'Loading PDF…';
+  try {
+    const document = await documentManager.replace(file);
+    currentPage = 1;
+    setOpenDocumentInterface(file.name, document.pdf.numPages);
+    await renderCurrentPair();
+  } catch {
+    setDocumentState(documentManager.document ? 'Document unchanged' : 'No document open', Boolean(documentManager.document));
+    if (documentMessage) documentMessage.textContent = 'This file is not a readable PDF. Please choose another file.';
+  } finally {
+    fileInput.value = '';
+  }
+});
+
+closeButton?.addEventListener('click', async () => {
+  await documentManager.close();
+  setClosedDocumentInterface();
+});
+
+window.addEventListener('resize', () => {
+  if (documentManager.document) void renderCurrentPair();
+});

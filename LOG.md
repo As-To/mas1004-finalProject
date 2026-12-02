@@ -19,3 +19,143 @@ Pending student browser check: open the development-server address and confirm t
 
 Decision:
 Pending student browser check.
+
+## 2026-12-02 — Open and display a PDF
+
+Observation:
+The confirmed interface had no PDF processing yet.
+
+Reason:
+Add the first reader capability while keeping documents local to the browser.
+
+Change:
+Integrated PDF.js with a local file picker, two-page rendering, document replacement and closing, odd-page handling, and readable invalid-file feedback. The PDF manager releases the previous document before keeping the replacement and keeps the current document if a replacement fails to load.
+
+Checks:
+`npm test` passed with 2 test files and 6 tests. `npm run build` passed. The build includes the PDF.js worker. Manual PDF checks are pending.
+
+After the change:
+Pending student check with valid, odd-page, replacement, close, and invalid PDF files.
+
+Decision:
+Pending student check.
+
+## 2026-12-02 — Enlarge PDF pages in the reading area
+
+Observation:
+The PDF pages were too small compared with the available reading area, with excessive empty space around them.
+
+Reason:
+Make both pages as large as possible while preserving their original proportions and keeping the two-page layout and sidebar unchanged.
+
+Change:
+Reduced the page-slot padding and kept the center seam minimal. The PDF renderer now calculates its maximum width and height from each page slot's actual inner space before choosing a proportional scale, so content is not stretched or cropped.
+
+Checks:
+`npm test` passed with 2 test files and 6 tests. `npm run build` passed.
+
+After the change:
+Pending student visual comparison with an opened PDF.
+
+Decision:
+Pending student confirmation.
+
+## 2026-12-02 — Maximise the viewport reading area
+
+Observation:
+The reader used a fixed-height book area and had more header, margin, padding, and control spacing than necessary around the PDF.
+
+Reason:
+Use the available browser viewport more effectively while keeping both pages fully visible at 100% zoom and reserving scrolling for zoomed content.
+
+Change:
+Made the application and workspace fill the dynamic viewport height. The reader panel now uses a flexible book stage, with compact reader-only spacing and controls. Sidebar styles and functionality were unchanged.
+
+Checks:
+`npm test` passed with 2 test files and 6 tests. `npm run build` passed.
+
+After the change:
+Pending student visual check at the default browser size and a resized viewport.
+
+Decision:
+Pending student confirmation.
+
+## 2026-12-02 — Fit both PDF pages at 100 percent
+
+Observation:
+At the default zoom level, the two PDF pages could require horizontal or vertical scrolling inside the reading area.
+
+Reason:
+Make both pages fully visible at 100% while preserving their original proportions.
+
+Change:
+Changed PDF.js page rendering to calculate a fit scale from each page's available half-width and the reading area's height. The page canvases remain aspect-ratio preserving, and the book shell can still scroll if a later display state exceeds its available area.
+
+Checks:
+`npm test` passed with 2 test files and 6 tests. `npm run build` passed.
+
+After the change:
+Pending student visual check at the default zoom level.
+
+Decision:
+Pending student confirmation.
+
+## 2026-12-02 — Hide the empty state when a PDF is open
+
+Observation:
+The “Import a PDF to begin reading” placeholder remained visible above the PDF after a document was imported.
+
+Reason:
+Ensure the placeholder and the rendered PDF pages are mutually exclusive and that the hidden element does not occupy layout space.
+
+Change:
+Added explicit hidden-state CSS for the `.book` and `.book-empty-state` elements so their `hidden` attributes override their display styles. Loading a PDF now hides the placeholder; closing it shows the placeholder again.
+
+Checks:
+`npm test` passed with 2 test files and 6 tests. `npm run build` passed.
+
+After the change:
+Pending student check of import and close behavior.
+
+Decision:
+Pending student confirmation.
+
+## 2026-12-02 — Adapt the prototype book renderer
+
+Observation:
+The attached prototype achieved the desired PDF layout with a flex `.book`, equal `.page` elements, and canvases sized with `width: 100%` and `height: auto`.
+
+Reason:
+Use the prototype's simpler rendering approach so two adjacent PDF pages fill the reading width, preserve their proportions, and scroll vertically when necessary.
+
+Change:
+Adapted the current TypeScript PDF viewer to use `.book-shell > .book > .page > canvas`. PDF.js renders each canvas at a stable rendering scale, while the page canvas CSS fills its equal-width page and keeps automatic height. The existing PDF manager, page-pair logic, sidebar, and unrelated features were kept.
+
+Checks:
+`npm test` passed with 2 test files and 6 tests. `npm run build` passed.
+
+After the change:
+Pending student visual check against the attached prototype layout.
+
+Decision:
+Pending student confirmation.
+
+## 2026-12-02 — Simplify the open-book PDF display
+
+Observation:
+The PDF viewer still had extra page containers, beige backgrounds, empty margins, and visual gaps around the rendered pages.
+
+Reason:
+Display consecutive PDF pages directly side by side as the open book, using a simpler rendering structure while leaving the rest of the interface unchanged.
+
+Change:
+Replaced the page-container and center-seam structure with two direct canvas elements in the book stage. The empty state is shown only when no PDF is open; loaded canvases retain their PDF proportions without CSS stretching.
+
+Checks:
+`npm test` passed with 2 test files and 6 tests. `npm run build` passed.
+
+After the change:
+Pending student visual check with an opened PDF.
+
+Decision:
+Pending student confirmation.
