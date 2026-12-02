@@ -60,6 +60,26 @@ Pending student visual comparison with an opened PDF.
 Decision:
 Pending student confirmation.
 
+## 2026-12-02 — Experiment: recognize page-turning swipes
+
+Observation:
+Step 6 detected landmarks, but no custom gesture recognition had been added.
+
+Reason:
+Experiment with the Step 7 open-palm swipe behavior while keeping it separate from PDF actions until the gesture is manually checked.
+
+Change:
+Added a testable swipe recognizer with a stable open-palm start, clear horizontal movement threshold, mirrored-preview direction mapping, one-action-per-swipe arming, cooldown, and cancellation when the hand is lost. Connected its posture, phase, and recognized action to the optional debug readout only. The recognizer does not control page navigation on this branch.
+
+Checks:
+`npm test` passed with 5 test files and 19 tests. `npm run build` passed.
+
+After the change:
+Pending student check with both hands: enable debug mode and perform left and right open-palm swipes.
+
+Decision:
+Pending experimental branch check.
+
 ## 2026-12-02 — Detect hand landmarks
 
 Observation:

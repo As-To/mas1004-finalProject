@@ -196,6 +196,7 @@ h2 {
 .camera-preview .hand-debug-overlay[hidden] { display: none; }
 .camera-preview #camera-empty { display: grid; place-items: center; gap: 0.55rem; }
 .debug-toggle { display: flex; align-items: center; gap: 0.45rem; margin-top: 0.65rem; color: #8e9a90; font-size: 0.72rem; }
+.gesture-debug-readout { margin: 0.65rem 0 0; padding: 0.6rem; color: #b9c9a9; background: #171d19; border-radius: 0.5rem; font: 0.68rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .camera-placeholder-icon { color: #879b83; font-size: 2rem; }
 .full-width { width: 100%; }
 .privacy-note { display: flex; gap: 0.65rem; padding: 1rem; color: #8e9a90; background: transparent; }
