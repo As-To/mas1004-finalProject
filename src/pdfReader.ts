@@ -11,6 +11,45 @@ export type ManagedPdfDocument = {
 
 export type PdfLoader = (data: ArrayBuffer) => Promise<ManagedPdfDocument>;
 
+export const INITIAL_ZOOM = 1;
+export const MIN_ZOOM = 1;
+export const MAX_ZOOM = 3;
+export const ZOOM_STEP = 0.25;
+
+export function clampZoom(value: number): number {
+  return Math.min(Math.max(value, MIN_ZOOM), MAX_ZOOM);
+}
+
+export type PageRenderMetrics = {
+  cssWidth: number;
+  cssHeight: number;
+  pixelWidth: number;
+  pixelHeight: number;
+  pixelScale: number;
+};
+
+export function getPageRenderMetrics(
+  pageWidth: number,
+  pageHeight: number,
+  maxWidth: number,
+  maxHeight: number,
+  zoom: number,
+  devicePixelRatio = 1,
+): PageRenderMetrics {
+  const fitScale = Math.min(maxWidth / pageWidth, maxHeight / pageHeight) * clampZoom(zoom);
+  const pixelRatio = Math.min(Math.max(devicePixelRatio, 1), 3);
+  const cssWidth = pageWidth * fitScale;
+  const cssHeight = pageHeight * fitScale;
+
+  return {
+    cssWidth,
+    cssHeight,
+    pixelWidth: Math.ceil(cssWidth * pixelRatio),
+    pixelHeight: Math.ceil(cssHeight * pixelRatio),
+    pixelScale: fitScale * pixelRatio,
+  };
+}
+
 export const loadPdfData: PdfLoader = async (data) => {
   const loadingTask = pdfjsLib.getDocument({ data });
   return {
@@ -76,11 +115,20 @@ export async function renderPageToCanvas(
   canvas: HTMLCanvasElement,
   maxWidth: number,
   maxHeight: number,
-): Promise<void> {
+  zoom = INITIAL_ZOOM,
+): Promise<{ width: number; height: number }> {
   const page = await document.getPage(pageNumber);
   const baseViewport = page.getViewport({ scale: 1 });
-  const scale = Math.min(maxWidth / baseViewport.width, maxHeight / baseViewport.height);
-  const viewport = page.getViewport({ scale: Math.max(scale, 0.1) });
+  const devicePixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
+  const metrics = getPageRenderMetrics(
+    baseViewport.width,
+    baseViewport.height,
+    maxWidth,
+    maxHeight,
+    zoom,
+    devicePixelRatio,
+  );
+  const viewport = page.getViewport({ scale: Math.max(metrics.pixelScale, 0.1) });
   const context = canvas.getContext('2d');
 
   if (!context) {
@@ -89,5 +137,8 @@ export async function renderPageToCanvas(
 
   canvas.width = Math.ceil(viewport.width);
   canvas.height = Math.ceil(viewport.height);
+  canvas.style.width = `${metrics.cssWidth}px`;
+  canvas.style.height = `${metrics.cssHeight}px`;
   await page.render({ canvas, viewport }).promise;
+  return { width: metrics.cssWidth, height: metrics.cssHeight };
 }

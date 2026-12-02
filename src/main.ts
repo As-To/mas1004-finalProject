@@ -1,6 +1,11 @@
 import './style.css';
 import {
   PdfDocumentManager,
+  INITIAL_ZOOM,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  ZOOM_STEP,
+  clampZoom,
   getNextPairStart,
   getPagePair,
   getPairStartForPage,
@@ -63,10 +68,17 @@ app.innerHTML = `
           </label>
           <button id="next-pages" class="icon-button" type="button" disabled aria-label="Next pages">&rarr;</button>
           <span class="control-divider" aria-hidden="true"></span>
-          <button class="secondary-button" type="button" disabled>&minus;</button>
-          <span class="zoom-level">100%</span>
-          <button class="secondary-button" type="button" disabled>&plus;</button>
-          <button class="reset-button" type="button" disabled>Reset view</button>
+          <button id="zoom-out" class="secondary-button" type="button" disabled aria-label="Zoom out">&minus;</button>
+          <span id="zoom-level" class="zoom-level">100%</span>
+          <button id="zoom-in" class="secondary-button" type="button" disabled aria-label="Zoom in">&plus;</button>
+          <button id="reset-view" class="reset-button" type="button" disabled>Reset view</button>
+          <span class="control-divider" aria-hidden="true"></span>
+          <div class="pan-controls" aria-label="Move around zoomed document">
+            <button id="move-left" class="secondary-button" type="button" disabled aria-label="Move left">&larr;</button>
+            <button id="move-up" class="secondary-button" type="button" disabled aria-label="Move up">&uarr;</button>
+            <button id="move-down" class="secondary-button" type="button" disabled aria-label="Move down">&darr;</button>
+            <button id="move-right" class="secondary-button" type="button" disabled aria-label="Move right">&rarr;</button>
+          </div>
         </nav>
       </section>
 
@@ -130,9 +142,20 @@ const pageCount = document.querySelector<HTMLSpanElement>('#page-count');
 const pageInput = document.querySelector<HTMLInputElement>('#page-input');
 const previousButton = document.querySelector<HTMLButtonElement>('#previous-pages');
 const nextButton = document.querySelector<HTMLButtonElement>('#next-pages');
+const zoomOutButton = document.querySelector<HTMLButtonElement>('#zoom-out');
+const zoomInButton = document.querySelector<HTMLButtonElement>('#zoom-in');
+const resetViewButton = document.querySelector<HTMLButtonElement>('#reset-view');
+const zoomReadout = document.querySelector<HTMLSpanElement>('#zoom-level');
+const moveButtons = {
+  left: document.querySelector<HTMLButtonElement>('#move-left'),
+  up: document.querySelector<HTMLButtonElement>('#move-up'),
+  down: document.querySelector<HTMLButtonElement>('#move-down'),
+  right: document.querySelector<HTMLButtonElement>('#move-right'),
+};
 const book = document.querySelector<HTMLDivElement>('#book');
 const bookShell = document.querySelector<HTMLDivElement>('.book-shell');
 const emptyState = document.querySelector<HTMLDivElement>('#book-empty-state');
+const pageElements = Array.from(document.querySelectorAll<HTMLElement>('.page'));
 const pageCanvases = [
   document.querySelector<HTMLCanvasElement>('#page-canvas-one'),
   document.querySelector<HTMLCanvasElement>('#page-canvas-two'),
@@ -140,6 +163,7 @@ const pageCanvases = [
 
 let currentPage = 1;
 let renderVersion = 0;
+let zoomLevel = INITIAL_ZOOM;
 
 function getPageFitSpace(): { width: number; height: number } {
   if (!bookShell) return { width: 100, height: 100 };
@@ -180,6 +204,14 @@ function updateNavigationState(): void {
       pageCount.textContent = `Pages ${currentPage}-${secondPage} of ${totalPages}`;
     }
   }
+
+  if (zoomReadout) zoomReadout.textContent = `${Math.round(zoomLevel * 100)}%`;
+  if (zoomOutButton) zoomOutButton.disabled = !hasDocument || zoomLevel <= MIN_ZOOM;
+  if (zoomInButton) zoomInButton.disabled = !hasDocument || zoomLevel >= MAX_ZOOM;
+  if (resetViewButton) resetViewButton.disabled = !hasDocument || zoomLevel === INITIAL_ZOOM;
+  for (const button of Object.values(moveButtons)) {
+    if (button) button.disabled = !hasDocument || zoomLevel === INITIAL_ZOOM;
+  }
 }
 
 function showEmptyState(message: string): void {
@@ -207,6 +239,7 @@ async function renderCurrentPair(): Promise<void> {
   if (book) book.hidden = false;
   if (emptyState) emptyState.hidden = true;
   const pageFitSpace = getPageFitSpace();
+  if (book) book.classList.toggle('zoomed', zoomLevel > INITIAL_ZOOM);
 
   for (let index = 0; index < pageCanvases.length; index += 1) {
     const canvas = pageCanvases[index];
@@ -217,18 +250,23 @@ async function renderCurrentPair(): Promise<void> {
       canvas.style.visibility = 'hidden';
       canvas.width = 0;
       canvas.height = 0;
+      if (pageElements[index]) pageElements[index].style.width = zoomLevel > INITIAL_ZOOM ? '0px' : '';
       continue;
     }
 
     canvas.style.visibility = 'visible';
     try {
-      await renderPageToCanvas(
+      const renderedSize = await renderPageToCanvas(
         document.pdf,
         pageNumber,
         canvas,
         pageFitSpace.width,
         pageFitSpace.height,
+        zoomLevel,
       );
+      if (pageElements[index]) {
+        pageElements[index].style.width = zoomLevel > INITIAL_ZOOM ? `${renderedSize.width}px` : '';
+      }
     } catch (error) {
       if (version === renderVersion) {
         showEmptyState('This page could not be rendered');
@@ -250,6 +288,7 @@ function setOpenDocumentInterface(fileName: string, totalPages: number): void {
 
 function setClosedDocumentInterface(): void {
   currentPage = 1;
+  zoomLevel = INITIAL_ZOOM;
   renderVersion += 1;
   setDocumentState('No document open', false);
   if (documentTitle) documentTitle.textContent = 'Open a cookbook';
@@ -267,6 +306,18 @@ async function navigateToPair(pairStart: number): Promise<void> {
   await renderCurrentPair();
 }
 
+async function setZoom(nextZoom: number): Promise<void> {
+  if (!documentManager.document) return;
+  zoomLevel = clampZoom(nextZoom);
+  await renderCurrentPair();
+  bookShell?.scrollTo({ left: 0, top: 0 });
+}
+
+function moveDocument(horizontal: number, vertical: number): void {
+  if (!documentManager.document || zoomLevel === INITIAL_ZOOM) return;
+  bookShell?.scrollBy({ left: horizontal, top: vertical, behavior: 'smooth' });
+}
+
 importButton?.addEventListener('click', () => fileInput?.click());
 
 fileInput?.addEventListener('change', async () => {
@@ -278,6 +329,7 @@ fileInput?.addEventListener('change', async () => {
   try {
     const document = await documentManager.replace(file);
     currentPage = 1;
+    zoomLevel = INITIAL_ZOOM;
     setOpenDocumentInterface(file.name, document.pdf.numPages);
     await renderCurrentPair();
   } catch {
@@ -315,6 +367,14 @@ pageInput?.addEventListener('change', () => {
   if (documentMessage) documentMessage.textContent = 'You can replace this document at any time.';
   void navigateToPair(getPairStartForPage(requestedPage, totalPages));
 });
+
+zoomOutButton?.addEventListener('click', () => void setZoom(zoomLevel - ZOOM_STEP));
+zoomInButton?.addEventListener('click', () => void setZoom(zoomLevel + ZOOM_STEP));
+resetViewButton?.addEventListener('click', () => void setZoom(INITIAL_ZOOM));
+moveButtons.left?.addEventListener('click', () => moveDocument(-180, 0));
+moveButtons.right?.addEventListener('click', () => moveDocument(180, 0));
+moveButtons.up?.addEventListener('click', () => moveDocument(0, -180));
+moveButtons.down?.addEventListener('click', () => moveDocument(0, 180));
 
 window.addEventListener('resize', () => {
   if (documentManager.document) void renderCurrentPair();

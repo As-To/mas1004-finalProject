@@ -60,6 +60,46 @@ Pending student visual comparison with an opened PDF.
 Decision:
 Pending student confirmation.
 
+## 2026-12-02 — Improve PDF rendering resolution
+
+Observation:
+The PDF appeared slightly blurry at its displayed size.
+
+Reason:
+Render each page with enough internal canvas pixels for the display size, including high-density screens, instead of enlarging a low-resolution canvas with CSS.
+
+Change:
+Separated the canvas CSS dimensions from its internal pixel dimensions. PDF.js now renders at the fitted display scale multiplied by `window.devicePixelRatio` (bounded to a practical maximum), while CSS dimensions remain unchanged. The same calculation is repeated during zoom and reading-area resize re-renders.
+
+Checks:
+`npm test` passed with 2 test files and 11 tests. `npm run build` passed.
+
+After the change:
+Pending student visual check of text sharpness at 100% and after zooming.
+
+Decision:
+Pending student confirmation.
+
+## 2026-12-02 — Add manual zoom and document movement
+
+Observation:
+The reader had a fitted 100% view but no working manual zoom or movement controls.
+
+Reason:
+Allow text to be enlarged, move around all parts of the zoomed document, and return to the fitted view without allowing content to move beyond the document bounds.
+
+Change:
+Added bounded zoom controls from 100% to 300%, a reset control, and directional movement controls. At 100%, the existing proportional fit is used. Above 100%, each page expands its layout width and the book shell scrolls to expose the full zoomed document; movement controls scroll by bounded browser amounts and remain disabled at the fitted view.
+
+Checks:
+`npm test` passed with 2 test files and 10 tests. `npm run build` passed.
+
+After the change:
+Pending student check of zooming, movement in both directions, boundaries, and reset.
+
+Decision:
+Pending student confirmation.
+
 ## 2026-12-02 — Add manual page navigation
 
 Observation:

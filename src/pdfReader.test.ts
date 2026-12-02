@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  INITIAL_ZOOM,
+  MAX_ZOOM,
+  MIN_ZOOM,
   PdfDocumentManager,
+  ZOOM_STEP,
+  clampZoom,
+  getPageRenderMetrics,
   getNextPairStart,
   getPagePair,
   getPairStartForPage,
@@ -42,6 +48,23 @@ describe('pair navigation', () => {
     expect(getPairStartForPage(2, 6)).toBe(1);
     expect(getPairStartForPage(4, 6)).toBe(3);
     expect(getPairStartForPage(99, 5)).toBe(5);
+  });
+});
+
+describe('zoom boundaries', () => {
+  it('keeps zoom within the supported limits', () => {
+    expect(clampZoom(0)).toBe(MIN_ZOOM);
+    expect(clampZoom(INITIAL_ZOOM + ZOOM_STEP)).toBe(1.25);
+    expect(clampZoom(99)).toBe(MAX_ZOOM);
+  });
+
+  it('keeps CSS display size separate from high-resolution canvas pixels', () => {
+    const metrics = getPageRenderMetrics(600, 800, 300, 400, 1, 2);
+
+    expect(metrics.cssWidth).toBe(300);
+    expect(metrics.cssHeight).toBe(400);
+    expect(metrics.pixelWidth).toBe(600);
+    expect(metrics.pixelHeight).toBe(800);
   });
 });
 
