@@ -218,7 +218,8 @@ export class GestureRecognizer {
       return { posture: 'v-sign', action: null, phase: 'holding' };
     }
 
-    if (isPinchPosture(landmarks) && !isPointing(landmarks)) {
+    const pinchInProgress = this.pinchFrames > 0 || this.pinchWaitingForEnd;
+    if ((isPinchPosture(landmarks) || pinchInProgress) && (!isPointing(landmarks) || pinchInProgress)) {
       this.resetVSignAndPointing();
       const pinchDistance = normalizedPinchDistance(landmarks);
       if (this.pinchWaitingForEnd) {

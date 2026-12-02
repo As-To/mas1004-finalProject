@@ -42,6 +42,13 @@ function pointing(x: number, y: number): Landmark[] {
   return landmarks;
 }
 
+function extendedPinch(distanceFromThumb: number): Landmark[] {
+  const landmarks = pinch(distanceFromThumb);
+  landmarks[8] = { x: 0.5 + distanceFromThumb, y: 0.2 };
+  landmarks[6] = { x: 0.5 + distanceFromThumb, y: 0.45 };
+  return landmarks;
+}
+
 function vSign(): Landmark[] {
   const landmarks = pinch(0.2);
   landmarks[8] = { x: 0.35, y: 0.2 };
@@ -128,5 +135,14 @@ describe('GestureRecognizer', () => {
     expect(recognizer.update(vSign(), 550).action).toBeNull();
     expect(recognizer.update(vSign(), 850).action).toBe('reset-zoom');
     expect(recognizer.update(vSign(), 900).action).toBeNull();
+  });
+
+  it('keeps an active pinch when the fingers separate into the pointing distance', () => {
+    const recognizer = new GestureRecognizer();
+    recognizer.update(pinch(0.05), 0);
+    recognizer.update(pinch(0.05), 30);
+    recognizer.update(pinch(0.05), 60);
+
+    expect(recognizer.update(extendedPinch(0.05), 180).action).toBe('zoom-in');
   });
 });

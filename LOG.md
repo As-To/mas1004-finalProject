@@ -80,6 +80,26 @@ Pending student check with both hands: enable debug mode and perform left and ri
 Decision:
 Pending experimental branch check.
 
+## 2026-12-02 — Fix pinch direction recognition
+
+Observation:
+The model showed the `pinch` posture, but pinch-in and pinch-out actions were not being recognized reliably.
+
+Reason:
+Keep an already-started pinch gesture active while its thumb-index distance changes, even when the separated fingers temporarily resemble the pointing posture.
+
+Change:
+Preserved active pinch state before applying pointing classification. Added a regression test covering a valid pinch transitioning into the separated-finger distance used by pinch-out.
+
+Checks:
+`npm test` passed with 5 test files and 22 tests. `npm run build` passed.
+
+After the change:
+Pending student check of pinch apart and pinch together in debug mode.
+
+Decision:
+Pending experimental branch check.
+
 ## 2026-12-02 — Experiment: recognize zoom, movement, and reset gestures
 
 Observation:
