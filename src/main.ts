@@ -12,6 +12,7 @@ import {
   getPreviousPairStart,
   renderPageToCanvas,
 } from './pdfReader';
+import { getCameraErrorMessage, stopCameraStream } from './camera';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 
@@ -112,12 +113,15 @@ app.innerHTML = `
             <span class="camera-status">Off</span>
           </div>
           <div class="camera-preview" aria-label="Camera preview placeholder">
-            <span class="camera-placeholder-icon" aria-hidden="true">&#9673;</span>
-            <span>Camera preview</span>
+            <video id="camera-video" playsinline muted hidden></video>
+            <div id="camera-empty">
+              <span class="camera-placeholder-icon" aria-hidden="true">&#9673;</span>
+              <span>Camera preview</span>
+            </div>
           </div>
           <div class="camera-actions">
-            <button class="secondary-button full-width" type="button" disabled>Enable camera</button>
-            <p class="feature-note">Camera controls come in a later step.</p>
+            <button id="camera-toggle" class="secondary-button full-width" type="button">Enable camera</button>
+            <p id="camera-message" class="feature-note">Camera access starts only when enabled.</p>
           </div>
         </section>
 
@@ -152,6 +156,11 @@ const moveButtons = {
   down: document.querySelector<HTMLButtonElement>('#move-down'),
   right: document.querySelector<HTMLButtonElement>('#move-right'),
 };
+const cameraVideo = document.querySelector<HTMLVideoElement>('#camera-video');
+const cameraEmpty = document.querySelector<HTMLDivElement>('#camera-empty');
+const cameraToggle = document.querySelector<HTMLButtonElement>('#camera-toggle');
+const cameraStatus = document.querySelector<HTMLSpanElement>('.camera-status');
+const cameraMessage = document.querySelector<HTMLParagraphElement>('#camera-message');
 const book = document.querySelector<HTMLDivElement>('#book');
 const bookShell = document.querySelector<HTMLDivElement>('.book-shell');
 const emptyState = document.querySelector<HTMLDivElement>('#book-empty-state');
@@ -164,6 +173,7 @@ const pageCanvases = [
 let currentPage = 1;
 let renderVersion = 0;
 let zoomLevel = INITIAL_ZOOM;
+let cameraStream: MediaStream | null = null;
 
 function getPageFitSpace(): { width: number; height: number } {
   if (!bookShell) return { width: 100, height: 100 };
@@ -367,6 +377,65 @@ pageInput?.addEventListener('change', () => {
   if (documentMessage) documentMessage.textContent = 'You can replace this document at any time.';
   void navigateToPair(getPairStartForPage(requestedPage, totalPages));
 });
+
+function setCameraOff(message = 'Camera access starts only when enabled.'): void {
+  stopCameraStream(cameraStream);
+  cameraStream = null;
+  if (cameraVideo) {
+    cameraVideo.pause();
+    cameraVideo.srcObject = null;
+    cameraVideo.hidden = true;
+  }
+  if (cameraEmpty) cameraEmpty.hidden = false;
+  if (cameraStatus) cameraStatus.textContent = 'Off';
+  if (cameraToggle) {
+    cameraToggle.disabled = false;
+    cameraToggle.textContent = 'Enable camera';
+  }
+  if (cameraMessage) cameraMessage.textContent = message;
+}
+
+async function enableCamera(): Promise<void> {
+  if (cameraStream || !cameraVideo) return;
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    if (cameraStatus) cameraStatus.textContent = 'Unavailable';
+    if (cameraMessage) cameraMessage.textContent = getCameraErrorMessage(new DOMException('', 'NotSupportedError'));
+    return;
+  }
+
+  if (cameraToggle) {
+    cameraToggle.disabled = true;
+    cameraToggle.textContent = 'Starting camera…';
+  }
+  if (cameraStatus) cameraStatus.textContent = 'Starting';
+  if (cameraMessage) cameraMessage.textContent = 'Waiting for camera permission…';
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    cameraStream = stream;
+    cameraVideo.srcObject = stream;
+    cameraVideo.hidden = false;
+    if (cameraEmpty) cameraEmpty.hidden = true;
+    await cameraVideo.play();
+    if (cameraStatus) cameraStatus.textContent = 'On';
+    if (cameraToggle) {
+      cameraToggle.disabled = false;
+      cameraToggle.textContent = 'Disable camera';
+    }
+    if (cameraMessage) cameraMessage.textContent = 'Camera preview is active. Hand detection comes later.';
+  } catch (error) {
+    setCameraOff(getCameraErrorMessage(error));
+    if (cameraStatus) cameraStatus.textContent = 'Error';
+  }
+}
+
+cameraToggle?.addEventListener('click', () => {
+  if (cameraStream) setCameraOff();
+  else void enableCamera();
+});
+
+window.addEventListener('beforeunload', () => stopCameraStream(cameraStream));
 
 zoomOutButton?.addEventListener('click', () => void setZoom(zoomLevel - ZOOM_STEP));
 zoomInButton?.addEventListener('click', () => void setZoom(zoomLevel + ZOOM_STEP));

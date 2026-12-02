@@ -60,6 +60,26 @@ Pending student visual comparison with an opened PDF.
 Decision:
 Pending student confirmation.
 
+## 2026-12-02 — Connect webcam controls
+
+Observation:
+The camera card was only a disabled placeholder and did not request or display a webcam stream.
+
+Reason:
+Allow the student to enable and disable the webcam manually while keeping PDF reading usable without camera access.
+
+Change:
+Connected the camera button to browser `getUserMedia` with video-only access. Added a local mirrored video preview, camera status messages, permission and unavailable-camera error handling, stream-track cleanup on disable, re-enable support, and page-unload cleanup. No hand detection loop was added.
+
+Checks:
+`npm test` passed with 3 test files and 13 tests. `npm run build` passed.
+
+After the change:
+Pending student check: enable the camera, allow or deny permission, disable it, and enable it again.
+
+Decision:
+Pending student confirmation.
+
 ## 2026-12-02 — Improve PDF rendering resolution
 
 Observation:
