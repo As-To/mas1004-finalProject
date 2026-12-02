@@ -19,7 +19,7 @@ import {
   drawHandDebug,
 } from './handDetection';
 import type { HandLandmarker } from '@mediapipe/tasks-vision';
-import { SwipeGestureRecognizer } from './gestureRecognition';
+import { GestureRecognizer } from './gestureRecognition';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 
@@ -190,7 +190,7 @@ let cameraStream: MediaStream | null = null;
 let handLandmarker: HandLandmarker | null = null;
 let handDetectionFrame: number | null = null;
 let handDetectionSession = 0;
-const swipeRecognizer = new SwipeGestureRecognizer();
+const gestureRecognizer = new GestureRecognizer();
 
 function getPageFitSpace(): { width: number; height: number } {
   if (!bookShell) return { width: 100, height: 100 };
@@ -421,7 +421,7 @@ function stopHandDetection(): void {
   }
   handLandmarker?.close();
   handLandmarker = null;
-  swipeRecognizer.reset();
+  gestureRecognizer.reset();
   if (handDebugOverlay) clearHandDebug(handDebugOverlay);
 }
 
@@ -449,13 +449,13 @@ async function startHandDetection(): Promise<void> {
       if (cameraVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && cameraVideo.currentTime !== lastVideoTime) {
         lastVideoTime = cameraVideo.currentTime;
         const result = handLandmarker.detectForVideo(cameraVideo, performance.now());
-        const swipeDebug = swipeRecognizer.update(result.landmarks[0] ?? null, performance.now());
+        const gestureDebug = gestureRecognizer.update(result.landmarks[0] ?? null, performance.now());
         if (debugToggle?.checked && handDebugOverlay) {
           drawHandDebug(handDebugOverlay, result, cameraVideo.videoWidth, cameraVideo.videoHeight);
         }
         if (debugToggle?.checked && gestureDebugReadout) {
           gestureDebugReadout.hidden = false;
-          gestureDebugReadout.innerHTML = `Posture: ${swipeDebug.posture}<br />Action: ${swipeDebug.action ?? 'none'}<br />Phase: ${swipeDebug.phase}`;
+          gestureDebugReadout.innerHTML = `Posture: ${gestureDebug.posture}<br />Action: ${gestureDebug.action ?? 'none'}<br />Phase: ${gestureDebug.phase}`;
         }
       }
 

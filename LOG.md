@@ -80,6 +80,26 @@ Pending student check with both hands: enable debug mode and perform left and ri
 Decision:
 Pending experimental branch check.
 
+## 2026-12-02 — Experiment: recognize zoom, movement, and reset gestures
+
+Observation:
+The experimental branch recognized open-palm swipes, but the remaining custom gestures were not yet classified.
+
+Reason:
+Recognize pinch zoom, pointing movement, and a held V-sign reset while keeping all gesture output disconnected from the PDF reader for separate validation.
+
+Change:
+Added normalized thumb-index pinch tracking for zoom in/out, pointing-posture movement detection, and a held V-sign reset with one action per hold. The recognizer distinguishes pinch from pointing, uses stable posture timing, cooldowns, and end-of-gesture re-arming. Debug mode now reports all gesture actions; no reader action is triggered.
+
+Checks:
+`npm test` passed with 5 test files and 21 tests. `npm run build` passed.
+
+After the change:
+Pending student experimental check of pinch apart/together, pointing movement, held V-sign, and existing swipes.
+
+Decision:
+Pending experimental branch check.
+
 ## 2026-12-02 — Detect hand landmarks
 
 Observation:
