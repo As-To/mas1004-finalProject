@@ -1,0 +1,25 @@
+node_modules/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+*.local
+*.log
+
+# Personal documents and local media
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.webm
+*.mp4
+
+# Local environment and editor files
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

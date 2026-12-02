@@ -185,3 +185,35 @@ rules the coding agent must follow.
 Follow the plan one step at a time. A step is not done
 because the agent says it is done. It is done when
 the check passes.
+
+## Development commands
+
+Install dependencies:
+
+```bash
+npm ci
+```
+
+Start the development server:
+
+```bash
+npm run dev
+```
+
+Run the automated tests:
+
+```bash
+npm test
+```
+
+Build the application:
+
+```bash
+npm run build
+```
+
+Preview the production build:
+
+```bash
+npm run preview
+```
