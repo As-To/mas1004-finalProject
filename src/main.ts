@@ -1,5 +1,12 @@
 import './style.css';
-import { PdfDocumentManager, getPagePair, renderPageToCanvas } from './pdfReader';
+import {
+  PdfDocumentManager,
+  getNextPairStart,
+  getPagePair,
+  getPairStartForPage,
+  getPreviousPairStart,
+  renderPageToCanvas,
+} from './pdfReader';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 
@@ -48,13 +55,13 @@ app.innerHTML = `
         </div>
 
         <nav class="reader-controls" aria-label="Manual reading controls">
-          <button class="icon-button" type="button" disabled aria-label="Previous pages">&larr;</button>
+          <button id="previous-pages" class="icon-button" type="button" disabled aria-label="Previous pages">&larr;</button>
           <label class="page-jump">
             <span>Page</span>
-            <input type="number" value="1" min="1" disabled aria-label="Current page" />
+            <input id="page-input" type="number" value="1" min="1" disabled aria-label="Current page" />
             <span>of &mdash;</span>
           </label>
-          <button class="icon-button" type="button" disabled aria-label="Next pages">&rarr;</button>
+          <button id="next-pages" class="icon-button" type="button" disabled aria-label="Next pages">&rarr;</button>
           <span class="control-divider" aria-hidden="true"></span>
           <button class="secondary-button" type="button" disabled>&minus;</button>
           <span class="zoom-level">100%</span>
@@ -120,7 +127,9 @@ const documentTitle = document.querySelector<HTMLHeadingElement>('#document-titl
 const documentDescription = document.querySelector<HTMLParagraphElement>('#document-description');
 const documentMessage = document.querySelector<HTMLParagraphElement>('#document-message');
 const pageCount = document.querySelector<HTMLSpanElement>('#page-count');
-const pageInput = document.querySelector<HTMLInputElement>('.page-jump input');
+const pageInput = document.querySelector<HTMLInputElement>('#page-input');
+const previousButton = document.querySelector<HTMLButtonElement>('#previous-pages');
+const nextButton = document.querySelector<HTMLButtonElement>('#next-pages');
 const book = document.querySelector<HTMLDivElement>('#book');
 const bookShell = document.querySelector<HTMLDivElement>('.book-shell');
 const emptyState = document.querySelector<HTMLDivElement>('#book-empty-state');
@@ -146,7 +155,31 @@ function setDocumentState(message: string, isOpen: boolean): void {
     documentState.innerHTML = `<span class="state-dot"></span>${message}`;
   }
   if (closeButton) closeButton.hidden = !isOpen;
-  if (pageInput) pageInput.disabled = !isOpen;
+  updateNavigationState();
+}
+
+function updateNavigationState(): void {
+  const totalPages = documentManager.document?.pdf.numPages ?? 0;
+  const hasDocument = totalPages > 0;
+  const lastPairStart = hasDocument ? (totalPages % 2 === 0 ? totalPages - 1 : totalPages) : 1;
+
+  if (previousButton) previousButton.disabled = !hasDocument || currentPage <= 1;
+  if (nextButton) nextButton.disabled = !hasDocument || currentPage >= lastPairStart;
+  if (pageInput) {
+    pageInput.disabled = !hasDocument;
+    pageInput.value = String(currentPage);
+    if (hasDocument) pageInput.max = String(totalPages);
+    else pageInput.removeAttribute('max');
+  }
+
+  if (pageCount) {
+    if (!hasDocument) {
+      pageCount.textContent = 'Pages — / —';
+    } else {
+      const secondPage = Math.min(currentPage + 1, totalPages);
+      pageCount.textContent = `Pages ${currentPage}-${secondPage} of ${totalPages}`;
+    }
+  }
 }
 
 function showEmptyState(message: string): void {
@@ -203,6 +236,8 @@ async function renderCurrentPair(): Promise<void> {
       throw error;
     }
   }
+
+  if (version === renderVersion) updateNavigationState();
 }
 
 function setOpenDocumentInterface(fileName: string, totalPages: number): void {
@@ -210,11 +245,7 @@ function setOpenDocumentInterface(fileName: string, totalPages: number): void {
   if (documentTitle) documentTitle.textContent = fileName;
   if (documentDescription) documentDescription.textContent = `${totalPages} page${totalPages === 1 ? '' : 's'} ready to read.`;
   if (documentMessage) documentMessage.textContent = 'You can replace this document at any time.';
-  if (pageCount) pageCount.textContent = `Pages 1–${Math.min(2, totalPages)} of ${totalPages}`;
-  if (pageInput) {
-    pageInput.value = '1';
-    pageInput.max = String(totalPages);
-  }
+  updateNavigationState();
 }
 
 function setClosedDocumentInterface(): void {
@@ -224,12 +255,16 @@ function setClosedDocumentInterface(): void {
   if (documentTitle) documentTitle.textContent = 'Open a cookbook';
   if (documentDescription) documentDescription.textContent = 'Choose a PDF stored on this computer. It will stay in the browser only.';
   if (documentMessage) documentMessage.textContent = 'PDF files are processed locally in this browser.';
-  if (pageCount) pageCount.textContent = 'Pages — / —';
-  if (pageInput) {
-    pageInput.value = '1';
-    pageInput.removeAttribute('max');
-  }
   showEmptyState('Import a PDF to begin reading');
+  updateNavigationState();
+}
+
+async function navigateToPair(pairStart: number): Promise<void> {
+  const totalPages = documentManager.document?.pdf.numPages ?? 0;
+  if (!totalPages) return;
+
+  currentPage = getPairStartForPage(pairStart, totalPages);
+  await renderCurrentPair();
 }
 
 importButton?.addEventListener('click', () => fileInput?.click());
@@ -256,6 +291,29 @@ fileInput?.addEventListener('change', async () => {
 closeButton?.addEventListener('click', async () => {
   await documentManager.close();
   setClosedDocumentInterface();
+});
+
+previousButton?.addEventListener('click', () => {
+  const totalPages = documentManager.document?.pdf.numPages ?? 0;
+  void navigateToPair(getPreviousPairStart(currentPage, totalPages));
+});
+
+nextButton?.addEventListener('click', () => {
+  const totalPages = documentManager.document?.pdf.numPages ?? 0;
+  void navigateToPair(getNextPairStart(currentPage, totalPages));
+});
+
+pageInput?.addEventListener('change', () => {
+  const totalPages = documentManager.document?.pdf.numPages ?? 0;
+  const requestedPage = Number(pageInput.value);
+  if (!totalPages || !Number.isInteger(requestedPage) || requestedPage < 1 || requestedPage > totalPages) {
+    pageInput.value = String(currentPage);
+    if (documentMessage) documentMessage.textContent = `Enter a page number from 1 to ${totalPages}.`;
+    return;
+  }
+
+  if (documentMessage) documentMessage.textContent = 'You can replace this document at any time.';
+  void navigateToPair(getPairStartForPage(requestedPage, totalPages));
 });
 
 window.addEventListener('resize', () => {

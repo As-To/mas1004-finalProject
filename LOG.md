@@ -60,6 +60,26 @@ Pending student visual comparison with an opened PDF.
 Decision:
 Pending student confirmation.
 
+## 2026-12-02 — Add manual page navigation
+
+Observation:
+The reader displayed the first PDF spread but did not yet provide working manual navigation.
+
+Reason:
+Allow movement through consecutive two-page spreads, direct page access, and safe handling at document boundaries.
+
+Change:
+Connected the previous and next controls to the reader state, enabled the page input for open documents, mapped direct page requests to the spread containing that page, displayed the current spread and total page count, and restored the previous value for invalid page numbers. Added boundary tests for navigation.
+
+Checks:
+`npm test` passed with 2 test files and 9 tests. `npm run build` passed.
+
+After the change:
+Pending student check with a multi-page PDF, including first/last spread navigation and invalid page numbers.
+
+Decision:
+Pending student confirmation.
+
 ## 2026-12-02 — Maximise the viewport reading area
 
 Observation:

@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PdfDocumentManager, getPagePair } from './pdfReader';
+import {
+  PdfDocumentManager,
+  getNextPairStart,
+  getPagePair,
+  getPairStartForPage,
+  getPreviousPairStart,
+} from './pdfReader';
 
 describe('getPagePair', () => {
   it('returns two pages in order', () => {
@@ -15,6 +21,27 @@ describe('getPagePair', () => {
     expect(getPagePair(0, 3)).toEqual([1, 2]);
     expect(getPagePair(99, 3)).toEqual([3, null]);
     expect(getPagePair(1, 0)).toEqual([1, null]);
+  });
+});
+
+describe('pair navigation', () => {
+  it('moves through consecutive two-page spreads and stops at the end', () => {
+    expect(getNextPairStart(1, 6)).toBe(3);
+    expect(getNextPairStart(3, 6)).toBe(5);
+    expect(getNextPairStart(5, 6)).toBe(5);
+    expect(getNextPairStart(3, 5)).toBe(5);
+  });
+
+  it('moves backward through spreads and stops at the beginning', () => {
+    expect(getPreviousPairStart(5, 6)).toBe(3);
+    expect(getPreviousPairStart(3, 6)).toBe(1);
+    expect(getPreviousPairStart(1, 6)).toBe(1);
+  });
+
+  it('maps a direct page request to the spread containing that page', () => {
+    expect(getPairStartForPage(2, 6)).toBe(1);
+    expect(getPairStartForPage(4, 6)).toBe(3);
+    expect(getPairStartForPage(99, 5)).toBe(5);
   });
 });
 

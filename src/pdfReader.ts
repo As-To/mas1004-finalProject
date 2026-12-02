@@ -51,6 +51,25 @@ export function getPagePair(startPage: number, totalPages: number): [number, num
   return [firstPage, secondPage];
 }
 
+function getLastPairStart(totalPages: number): number {
+  if (totalPages < 1) return 1;
+  return totalPages % 2 === 0 ? totalPages - 1 : totalPages;
+}
+
+export function getPairStartForPage(page: number, totalPages: number): number {
+  const boundedPage = Math.min(Math.max(Math.floor(page), 1), Math.max(totalPages, 1));
+  const pairStart = boundedPage % 2 === 0 ? boundedPage - 1 : boundedPage;
+  return Math.min(pairStart, getLastPairStart(totalPages));
+}
+
+export function getNextPairStart(currentStart: number, totalPages: number): number {
+  return Math.min(getPairStartForPage(currentStart, totalPages) + 2, getLastPairStart(totalPages));
+}
+
+export function getPreviousPairStart(currentStart: number, totalPages: number): number {
+  return Math.max(getPairStartForPage(currentStart, totalPages) - 2, 1);
+}
+
 export async function renderPageToCanvas(
   document: PDFDocumentProxy,
   pageNumber: number,
