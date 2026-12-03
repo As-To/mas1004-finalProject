@@ -19,7 +19,7 @@ import {
   type ReaderMovement,
   type ReaderState,
 } from './reader';
-import { getCameraErrorMessage, stopCameraStream } from './camera';
+import { stopCameraStream } from './camera';
 import {
   clearHandDebug,
   createHandLandmarker,
@@ -199,7 +199,6 @@ const cameraVideo = document.querySelector<HTMLVideoElement>('#camera-video');
 const cameraEmpty = document.querySelector<HTMLDivElement>('#camera-empty');
 const cameraToggle = document.querySelector<HTMLButtonElement>('#camera-toggle');
 const cameraStatus = document.querySelector<HTMLSpanElement>('.camera-status');
-const cameraMessage = document.querySelector<HTMLParagraphElement>('#camera-message');
 const handDebugOverlay = document.querySelector<HTMLCanvasElement>('#hand-debug-overlay');
 const debugToggle = document.querySelector<HTMLInputElement>('#debug-toggle');
 const gestureDebug = document.querySelector<HTMLPreElement>('#gesture-debug');
@@ -576,7 +575,7 @@ pageInput?.addEventListener('change', () => {
   dispatch({ type: 'go-to-page', page: requestedPage });
 });
 
-function setCameraOff(message = 'Camera access starts only when enabled.'): void {
+function setCameraOff(): void {
   stopHandDetection();
   stopCameraStream(cameraStream);
   cameraStream = null;
@@ -591,7 +590,6 @@ function setCameraOff(message = 'Camera access starts only when enabled.'): void
     cameraToggle.disabled = false;
     cameraToggle.textContent = 'Enable camera';
   }
-  if (cameraMessage) cameraMessage.textContent = message;
 }
 
 function stopHandDetection(): void {
@@ -614,7 +612,6 @@ async function startHandDetection(): Promise<void> {
 
   stopHandDetection();
   const session = handDetectionSession;
-  if (cameraMessage) cameraMessage.textContent = 'Loading hand model…';
 
   try {
     const detector = await createHandLandmarker();
@@ -624,7 +621,6 @@ async function startHandDetection(): Promise<void> {
     }
 
     handLandmarker = detector;
-    // if (cameraMessage) cameraMessage.textContent = 'Hand detection is active. Debug landmarks are optional.';
     let lastVideoTime = -1;
 
     const detectFrame = (): void => {
@@ -656,7 +652,6 @@ async function startHandDetection(): Promise<void> {
     if (session === handDetectionSession) {
       // The preview keeps working, but gestures cannot be recognised without the model.
       if (cameraStatus) cameraStatus.textContent = 'Hand model failed';
-      if (cameraMessage) cameraMessage.textContent = 'Camera is active, but the hand model could not be loaded.';
       if (handDebugOverlay) clearHandDebug(handDebugOverlay);
     }
   }
@@ -667,7 +662,6 @@ async function enableCamera(): Promise<void> {
 
   if (!navigator.mediaDevices?.getUserMedia) {
     if (cameraStatus) cameraStatus.textContent = 'Unavailable';
-    if (cameraMessage) cameraMessage.textContent = getCameraErrorMessage(new DOMException('', 'NotSupportedError'));
     return;
   }
 
@@ -676,7 +670,6 @@ async function enableCamera(): Promise<void> {
     cameraToggle.textContent = 'Starting camera…';
   }
   if (cameraStatus) cameraStatus.textContent = 'Starting';
-  if (cameraMessage) cameraMessage.textContent = 'Waiting for camera permission…';
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
@@ -690,10 +683,9 @@ async function enableCamera(): Promise<void> {
       cameraToggle.disabled = false;
       cameraToggle.textContent = 'Disable camera';
     }
-    if (cameraMessage) cameraMessage.textContent = 'Camera preview is active. Hand detection comes later.';
     void startHandDetection();
-  } catch (error) {
-    setCameraOff(getCameraErrorMessage(error));
+  } catch {
+    setCameraOff();
     if (cameraStatus) cameraStatus.textContent = 'Error';
   }
 }
