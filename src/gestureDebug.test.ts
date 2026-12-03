@@ -32,6 +32,16 @@ describe('formatGestureDebug', () => {
     expect(text).toContain('last action: move left 0.03, down 0.01 (0.1 s ago)');
   });
 
+  it('says why a recognised action was not sent to the reader', () => {
+    const text = formatGestureDebug(
+      { posture: 'v-sign', fingers: null, thumb: null, pinchDistance: null, status: 'reset: recognised reset-zoom' },
+      { action: { type: 'reset-zoom' }, timeMs: 0, ignoredBecause: 'document not zoomed in' },
+      300,
+    );
+
+    expect(text).toContain('last action: reset-zoom, ignored: document not zoomed in (0.3 s ago)');
+  });
+
   it('says so when there is no hand and no action yet', () => {
     const text = formatGestureDebug(
       { posture: 'no-hand', fingers: null, thumb: null, pinchDistance: null, status: 'no hand' },

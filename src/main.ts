@@ -1,24 +1,29 @@
 import './style.css';
+import { PdfDocumentManager, renderPageToCanvas } from './pdfReader';
 import {
-  PdfDocumentManager,
   INITIAL_ZOOM,
   MAX_ZOOM,
   MIN_ZOOM,
-  ZOOM_STEP,
-  clampZoom,
-  getNextPairStart,
+  NO_DOCUMENT,
+  applyReaderAction,
+  clampScroll,
+  getLastPairStart,
   getPagePair,
-  getPairStartForPage,
-  getPreviousPairStart,
-  renderPageToCanvas,
-} from './pdfReader';
+  hasDocument,
+  isValidPageNumber,
+  isZoomedIn,
+  openDocument,
+  type ReaderAction,
+  type ReaderMovement,
+  type ReaderState,
+} from './reader';
 import { getCameraErrorMessage, stopCameraStream } from './camera';
 import {
   clearHandDebug,
   createHandLandmarker,
   drawHandDebug,
 } from './handDetection';
-import { GestureRecognizer } from './gestureRecognizer';
+import { GestureControl } from './gestureControl';
 import { formatGestureDebug, type RecognisedAction } from './gestureDebug';
 import type { HandLandmarker } from '@mediapipe/tasks-vision';
 
@@ -184,14 +189,23 @@ const pageCanvases = [
   document.querySelector<HTMLCanvasElement>('#page-canvas-two'),
 ];
 
-let currentPage = 1;
+/** How far one click on a movement button moves the zoomed document, in pixels. */
+const MANUAL_MOVE_PIXELS = 180;
+
+/** The reader state. It only changes through `dispatch`, or when a document is opened or closed. */
+let reader: ReaderState = NO_DOCUMENT;
 let renderVersion = 0;
-let zoomLevel = INITIAL_ZOOM;
+let renderLoop: Promise<void> | null = null;
+let renderWanted = false;
 let cameraStream: MediaStream | null = null;
 let handLandmarker: HandLandmarker | null = null;
 let handDetectionFrame: number | null = null;
 let handDetectionSession = 0;
-const gestureRecognizer = new GestureRecognizer();
+/** Gestures send their actions through the same `dispatch` as the manual controls. */
+const gestureControl = new GestureControl(
+  () => reader,
+  (action) => dispatch(action, 'gesture'),
+);
 let lastGestureAction: RecognisedAction | null = null;
 
 function getPageFitSpace(): { width: number; height: number } {
@@ -212,21 +226,20 @@ function setDocumentState(message: string, isOpen: boolean): void {
 }
 
 function updateNavigationState(): void {
-  const totalPages = documentManager.document?.pdf.numPages ?? 0;
-  const hasDocument = totalPages > 0;
-  const lastPairStart = hasDocument ? (totalPages % 2 === 0 ? totalPages - 1 : totalPages) : 1;
+  const { totalPages, currentPage, zoom } = reader;
+  const documentOpen = hasDocument(reader);
 
-  if (previousButton) previousButton.disabled = !hasDocument || currentPage <= 1;
-  if (nextButton) nextButton.disabled = !hasDocument || currentPage >= lastPairStart;
+  if (previousButton) previousButton.disabled = !documentOpen || currentPage <= 1;
+  if (nextButton) nextButton.disabled = !documentOpen || currentPage >= getLastPairStart(totalPages);
   if (pageInput) {
-    pageInput.disabled = !hasDocument;
+    pageInput.disabled = !documentOpen;
     pageInput.value = String(currentPage);
-    if (hasDocument) pageInput.max = String(totalPages);
+    if (documentOpen) pageInput.max = String(totalPages);
     else pageInput.removeAttribute('max');
   }
 
   if (pageCount) {
-    if (!hasDocument) {
+    if (!documentOpen) {
       pageCount.textContent = 'Pages — / —';
     } else {
       const secondPage = Math.min(currentPage + 1, totalPages);
@@ -234,12 +247,12 @@ function updateNavigationState(): void {
     }
   }
 
-  if (zoomReadout) zoomReadout.textContent = `${Math.round(zoomLevel * 100)}%`;
-  if (zoomOutButton) zoomOutButton.disabled = !hasDocument || zoomLevel <= MIN_ZOOM;
-  if (zoomInButton) zoomInButton.disabled = !hasDocument || zoomLevel >= MAX_ZOOM;
-  if (resetViewButton) resetViewButton.disabled = !hasDocument || zoomLevel === INITIAL_ZOOM;
+  if (zoomReadout) zoomReadout.textContent = `${Math.round(zoom * 100)}%`;
+  if (zoomOutButton) zoomOutButton.disabled = !documentOpen || zoom <= MIN_ZOOM;
+  if (zoomInButton) zoomInButton.disabled = !documentOpen || zoom >= MAX_ZOOM;
+  if (resetViewButton) resetViewButton.disabled = !documentOpen || !isZoomedIn(reader);
   for (const button of Object.values(moveButtons)) {
-    if (button) button.disabled = !hasDocument || zoomLevel === INITIAL_ZOOM;
+    if (button) button.disabled = !documentOpen || !isZoomedIn(reader);
   }
 }
 
@@ -259,10 +272,11 @@ function showEmptyState(message: string): void {
 
 async function renderCurrentPair(): Promise<void> {
   const document = documentManager.document;
-  if (!document) return;
+  if (!document || !hasDocument(reader)) return;
 
   const version = ++renderVersion;
-  const [firstPage, secondPage] = getPagePair(currentPage, document.pdf.numPages);
+  const zoomLevel = reader.zoom;
+  const [firstPage, secondPage] = getPagePair(reader.currentPage, document.pdf.numPages);
   const pages = [firstPage, secondPage];
 
   if (book) book.hidden = false;
@@ -307,6 +321,87 @@ async function renderCurrentPair(): Promise<void> {
   if (version === renderVersion) updateNavigationState();
 }
 
+/**
+ * Renders the current pages.
+ *
+ * PDF.js cannot draw twice on the same canvas at the same time, and gestures
+ * can change the page or the zoom several times in a second. Requests made
+ * while a render is running are merged into one more render, which uses the
+ * latest reader state.
+ */
+function requestRender(): Promise<void> {
+  renderWanted = true;
+  renderLoop ??= (async () => {
+    try {
+      while (renderWanted) {
+        renderWanted = false;
+        try {
+          await renderCurrentPair();
+        } catch {
+          // The reading area already shows that the page could not be rendered.
+        }
+      }
+    } finally {
+      renderLoop = null;
+    }
+  })();
+  return renderLoop;
+}
+
+/** Moves the visible area inside the zoomed document, without ever leaving it. */
+function moveVisibleArea(movement: ReaderMovement, smooth: boolean): void {
+  if (!bookShell) return;
+
+  bookShell.scrollTo({
+    left: clampScroll(
+      bookShell.scrollLeft + movement.dx * bookShell.clientWidth,
+      bookShell.scrollWidth,
+      bookShell.clientWidth,
+    ),
+    top: clampScroll(
+      bookShell.scrollTop + movement.dy * bookShell.clientHeight,
+      bookShell.scrollHeight,
+      bookShell.clientHeight,
+    ),
+    behavior: smooth ? 'smooth' : 'auto',
+  });
+}
+
+/**
+ * The single entry point for reader actions. The buttons, the page number
+ * field and the hand gestures all call it.
+ */
+function dispatch(action: ReaderAction, source: 'manual' | 'gesture' = 'manual'): void {
+  const before = reader;
+  const result = applyReaderAction(reader, action);
+  reader = result.state;
+
+  if (reader !== before) {
+    const zoomChanged = reader.zoom !== before.zoom;
+    updateNavigationState();
+    void requestRender().then(() => {
+      // A new zoom level starts from the top left corner of the pages.
+      if (zoomChanged) bookShell?.scrollTo({ left: 0, top: 0 });
+    });
+  }
+
+  if (result.movement) {
+    // Buttons move in one smooth step. A gesture sends many small movements and must follow the hand directly.
+    moveVisibleArea(result.movement, source === 'manual');
+  }
+}
+
+/** One click on a movement button. */
+function moveManually(horizontal: -1 | 0 | 1, vertical: -1 | 0 | 1): void {
+  if (!bookShell) return;
+
+  dispatch({
+    type: 'move',
+    dx: (horizontal * MANUAL_MOVE_PIXELS) / Math.max(bookShell.clientWidth, 1),
+    dy: (vertical * MANUAL_MOVE_PIXELS) / Math.max(bookShell.clientHeight, 1),
+  });
+}
+
 function setOpenDocumentInterface(fileName: string, totalPages: number): void {
   setDocumentState(fileName, true);
   if (documentTitle) documentTitle.textContent = fileName;
@@ -316,8 +411,6 @@ function setOpenDocumentInterface(fileName: string, totalPages: number): void {
 }
 
 function setClosedDocumentInterface(): void {
-  currentPage = 1;
-  zoomLevel = INITIAL_ZOOM;
   renderVersion += 1;
   setDocumentState('No document open', false);
   if (documentTitle) documentTitle.textContent = 'Open a cookbook';
@@ -325,26 +418,6 @@ function setClosedDocumentInterface(): void {
   if (documentMessage) documentMessage.textContent = 'PDF files are processed locally in this browser.';
   showEmptyState('Import a PDF to begin reading');
   updateNavigationState();
-}
-
-async function navigateToPair(pairStart: number): Promise<void> {
-  const totalPages = documentManager.document?.pdf.numPages ?? 0;
-  if (!totalPages) return;
-
-  currentPage = getPairStartForPage(pairStart, totalPages);
-  await renderCurrentPair();
-}
-
-async function setZoom(nextZoom: number): Promise<void> {
-  if (!documentManager.document) return;
-  zoomLevel = clampZoom(nextZoom);
-  await renderCurrentPair();
-  bookShell?.scrollTo({ left: 0, top: 0 });
-}
-
-function moveDocument(horizontal: number, vertical: number): void {
-  if (!documentManager.document || zoomLevel === INITIAL_ZOOM) return;
-  bookShell?.scrollBy({ left: horizontal, top: vertical, behavior: 'smooth' });
 }
 
 importButton?.addEventListener('click', () => fileInput?.click());
@@ -357,10 +430,12 @@ fileInput?.addEventListener('change', async () => {
   if (documentMessage) documentMessage.textContent = 'Loading PDF…';
   try {
     const document = await documentManager.replace(file);
-    currentPage = 1;
-    zoomLevel = INITIAL_ZOOM;
+    reader = openDocument(document.pdf.numPages);
+    // A gesture started on the previous document must not act on the new one.
+    gestureControl.reset();
     setOpenDocumentInterface(file.name, document.pdf.numPages);
-    await renderCurrentPair();
+    await requestRender();
+    bookShell?.scrollTo({ left: 0, top: 0 });
   } catch {
     setDocumentState(documentManager.document ? 'Document unchanged' : 'No document open', Boolean(documentManager.document));
     if (documentMessage) documentMessage.textContent = 'This file is not a readable PDF. Please choose another file.';
@@ -370,31 +445,25 @@ fileInput?.addEventListener('change', async () => {
 });
 
 closeButton?.addEventListener('click', async () => {
+  reader = NO_DOCUMENT;
+  gestureControl.reset();
   await documentManager.close();
   setClosedDocumentInterface();
 });
 
-previousButton?.addEventListener('click', () => {
-  const totalPages = documentManager.document?.pdf.numPages ?? 0;
-  void navigateToPair(getPreviousPairStart(currentPage, totalPages));
-});
-
-nextButton?.addEventListener('click', () => {
-  const totalPages = documentManager.document?.pdf.numPages ?? 0;
-  void navigateToPair(getNextPairStart(currentPage, totalPages));
-});
+previousButton?.addEventListener('click', () => dispatch({ type: 'previous-pages' }));
+nextButton?.addEventListener('click', () => dispatch({ type: 'next-pages' }));
 
 pageInput?.addEventListener('change', () => {
-  const totalPages = documentManager.document?.pdf.numPages ?? 0;
   const requestedPage = Number(pageInput.value);
-  if (!totalPages || !Number.isInteger(requestedPage) || requestedPage < 1 || requestedPage > totalPages) {
-    pageInput.value = String(currentPage);
-    if (documentMessage) documentMessage.textContent = `Enter a page number from 1 to ${totalPages}.`;
+  if (!hasDocument(reader) || !isValidPageNumber(requestedPage, reader.totalPages)) {
+    pageInput.value = String(reader.currentPage);
+    if (documentMessage) documentMessage.textContent = `Enter a page number from 1 to ${reader.totalPages}.`;
     return;
   }
 
   if (documentMessage) documentMessage.textContent = 'You can replace this document at any time.';
-  void navigateToPair(getPairStartForPage(requestedPage, totalPages));
+  dispatch({ type: 'go-to-page', page: requestedPage });
 });
 
 function setCameraOff(message = 'Camera access starts only when enabled.'): void {
@@ -423,7 +492,8 @@ function stopHandDetection(): void {
   }
   handLandmarker?.close();
   handLandmarker = null;
-  gestureRecognizer.reset();
+  // Disabling the camera cancels any gesture in progress.
+  gestureControl.reset();
   lastGestureAction = null;
   if (handDebugOverlay) clearHandDebug(handDebugOverlay);
   if (gestureDebug) gestureDebug.textContent = '';
@@ -455,9 +525,9 @@ async function startHandDetection(): Promise<void> {
         const now = performance.now();
         const result = handLandmarker.detectForVideo(cameraVideo, now);
         const aspectRatio = cameraVideo.videoHeight > 0 ? cameraVideo.videoWidth / cameraVideo.videoHeight : undefined;
-        const gestures = gestureRecognizer.update(result.landmarks[0] ?? null, now, aspectRatio);
-        for (const action of gestures.actions) {
-          lastGestureAction = { action, timeMs: now };
+        const gestures = gestureControl.update(result.landmarks[0] ?? null, now, aspectRatio);
+        for (const outcome of gestures.outcomes) {
+          lastGestureAction = { action: outcome.action, timeMs: now, ignoredBecause: outcome.ignoredBecause };
         }
 
         if (debugToggle?.checked && handDebugOverlay) {
@@ -474,6 +544,8 @@ async function startHandDetection(): Promise<void> {
     detectFrame();
   } catch {
     if (session === handDetectionSession) {
+      // The preview keeps working, but gestures cannot be recognised without the model.
+      if (cameraStatus) cameraStatus.textContent = 'Hand model failed';
       if (cameraMessage) cameraMessage.textContent = 'Camera is active, but the hand model could not be loaded.';
       if (handDebugOverlay) clearHandDebug(handDebugOverlay);
     }
@@ -532,14 +604,14 @@ window.addEventListener('beforeunload', () => {
   stopCameraStream(cameraStream);
 });
 
-zoomOutButton?.addEventListener('click', () => void setZoom(zoomLevel - ZOOM_STEP));
-zoomInButton?.addEventListener('click', () => void setZoom(zoomLevel + ZOOM_STEP));
-resetViewButton?.addEventListener('click', () => void setZoom(INITIAL_ZOOM));
-moveButtons.left?.addEventListener('click', () => moveDocument(-180, 0));
-moveButtons.right?.addEventListener('click', () => moveDocument(180, 0));
-moveButtons.up?.addEventListener('click', () => moveDocument(0, -180));
-moveButtons.down?.addEventListener('click', () => moveDocument(0, 180));
+zoomOutButton?.addEventListener('click', () => dispatch({ type: 'zoom-out' }));
+zoomInButton?.addEventListener('click', () => dispatch({ type: 'zoom-in' }));
+resetViewButton?.addEventListener('click', () => dispatch({ type: 'reset-zoom' }));
+moveButtons.left?.addEventListener('click', () => moveManually(-1, 0));
+moveButtons.right?.addEventListener('click', () => moveManually(1, 0));
+moveButtons.up?.addEventListener('click', () => moveManually(0, -1));
+moveButtons.down?.addEventListener('click', () => moveManually(0, 1));
 
 window.addEventListener('resize', () => {
-  if (documentManager.document) void renderCurrentPair();
+  if (documentManager.document) void requestRender();
 });

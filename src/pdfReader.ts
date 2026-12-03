@@ -1,6 +1,7 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import workerSrc from 'pdfjs-dist/build/pdf.worker.mjs?url';
+import { INITIAL_ZOOM, clampZoom } from './reader';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
 
@@ -10,15 +11,6 @@ export type ManagedPdfDocument = {
 };
 
 export type PdfLoader = (data: ArrayBuffer) => Promise<ManagedPdfDocument>;
-
-export const INITIAL_ZOOM = 1;
-export const MIN_ZOOM = 1;
-export const MAX_ZOOM = 3;
-export const ZOOM_STEP = 0.25;
-
-export function clampZoom(value: number): number {
-  return Math.min(Math.max(value, MIN_ZOOM), MAX_ZOOM);
-}
 
 export type PageRenderMetrics = {
   cssWidth: number;
@@ -78,35 +70,6 @@ export class PdfDocumentManager {
     this.currentDocument = null;
     await documentToClose?.destroy();
   }
-}
-
-export function getPagePair(startPage: number, totalPages: number): [number, number | null] {
-  if (totalPages < 1) {
-    return [1, null];
-  }
-
-  const firstPage = Math.min(Math.max(Math.floor(startPage), 1), totalPages);
-  const secondPage = firstPage < totalPages ? firstPage + 1 : null;
-  return [firstPage, secondPage];
-}
-
-function getLastPairStart(totalPages: number): number {
-  if (totalPages < 1) return 1;
-  return totalPages % 2 === 0 ? totalPages - 1 : totalPages;
-}
-
-export function getPairStartForPage(page: number, totalPages: number): number {
-  const boundedPage = Math.min(Math.max(Math.floor(page), 1), Math.max(totalPages, 1));
-  const pairStart = boundedPage % 2 === 0 ? boundedPage - 1 : boundedPage;
-  return Math.min(pairStart, getLastPairStart(totalPages));
-}
-
-export function getNextPairStart(currentStart: number, totalPages: number): number {
-  return Math.min(getPairStartForPage(currentStart, totalPages) + 2, getLastPairStart(totalPages));
-}
-
-export function getPreviousPairStart(currentStart: number, totalPages: number): number {
-  return Math.max(getPairStartForPage(currentStart, totalPages) - 2, 1);
 }
 
 export async function renderPageToCanvas(

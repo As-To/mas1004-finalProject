@@ -12,6 +12,12 @@ function between(from: number, to: number, amount: number): number {
   return from + (to - from) * amount;
 }
 
+/** Anything that takes video frames: the gesture recogniser itself, or the gesture control around it. */
+export type FrameHandler = {
+  update(landmarks: readonly Landmark[] | null, timestampMs: number, aspectRatio?: number): GestureUpdate;
+  reset(): void;
+};
+
 export class GestureSimulator {
   /** Every action recognised so far, in order. */
   readonly actions: GestureAction[] = [];
@@ -19,7 +25,7 @@ export class GestureSimulator {
   lastUpdate: GestureUpdate | null = null;
 
   constructor(
-    readonly recognizer: GestureRecognizer = new GestureRecognizer(),
+    readonly recognizer: FrameHandler = new GestureRecognizer(),
     private readonly frameMs: number = DEFAULT_FRAME_MS,
   ) {}
 

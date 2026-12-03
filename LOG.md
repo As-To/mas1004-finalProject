@@ -369,3 +369,26 @@ Remaining problems:
 Student check:
 Pending. With "Debug mode" on, try each gesture with both hands: thumb and index apart and together (other fingers folded, hold still first), raised index finger moving, V sign held, and the swipes again.
 
+## 2026-12-03 — Step 9: connect the gestures to the PDF reader
+
+Implemented:
+- `src/reader.ts` holds the reader state (pages, current pair, zoom) and the reader actions: `next-pages`, `previous-pages`, `go-to-page`, `zoom-in`, `zoom-out`, `reset-zoom` and `move`. The page-pair and zoom helpers moved there from `src/pdfReader.ts`, which now only loads and draws PDFs.
+- Every manual control and every gesture now goes through one `dispatch` function in `src/main.ts`, so they use exactly the same actions.
+- `src/gestureControl.ts` decides which recognised gestures may act: none without an open PDF, and `move` and `reset-zoom` only when the document is zoomed in. Debug mode shows when an action was ignored and why.
+- Gestures in progress are cancelled when the hand is lost, when the camera is disabled, and when the document is closed or replaced.
+- Page renders are now queued. PDF.js cannot draw twice on the same canvas at once, and several zoom steps in a second would have collided.
+- The movement buttons still move by 180 pixels per click. Movement stays inside the zoomed document.
+- If the hand model cannot be loaded, the camera status now reads "Hand model failed" instead of staying on "On".
+
+Checks:
+- `npm test`: 9 test files, 151 tests passed, including integration tests that send simulated hand movements through recognition and into the reader state. `npm run build` passed.
+- Run by the agent in headless Chrome on `Bowls-Foods-Booklet.pdf` (11 pages), 35 checks, all passed. Manual: next, previous, go to page, invalid page number, six quick zoom clicks, movement and its limits, reset. Gestures, with real photographs as the camera image: a swipe turned to the next pair and another back; pointing and a V sign did nothing at 100% and were reported as ignored; at 200% pointing moved the view right and down and could not push it past the corner; a held V sign restored 100%. With the camera disabled a swipe did nothing. With no document a swipe was recognised and ignored. An invalid file gave the error message and the application kept working.
+
+Remaining problems:
+- The zoom gesture reached the reader only in the simulated tests, not with real images (see Step 8).
+- After any zoom change the view goes back to the top left corner of the pages. This was already the behaviour of the zoom buttons, so gestures inherit it.
+- Nothing has been tried with a real hand in front of a real webcam.
+
+Student check:
+Pending. Open a PDF, enable the camera and try every gesture, then check that the buttons still work while the camera is on and that nothing happens when it is off.
+

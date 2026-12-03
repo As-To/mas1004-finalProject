@@ -18,19 +18,10 @@ import {
   type Posture,
   type ThumbState,
 } from './handPosture';
+import type { ReaderAction } from './reader';
 
-export type GestureAction =
-  | { type: 'next-pages' }
-  | { type: 'previous-pages' }
-  | { type: 'zoom-in' }
-  | { type: 'zoom-out' }
-  /**
-   * Move around the zoomed document. `dx` and `dy` are fractions of the
-   * visible reading area: positive `dx` shows what is further right,
-   * positive `dy` shows what is further down.
-   */
-  | { type: 'move'; dx: number; dy: number }
-  | { type: 'reset-zoom' };
+/** Gestures produce reader actions: every one except going to a page number. */
+export type GestureAction = Exclude<ReaderAction, { type: 'go-to-page' }>;
 
 /** What the recogniser saw on the last frame. Shown only in debug mode. */
 export type GestureDebugInfo = {

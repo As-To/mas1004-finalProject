@@ -5,7 +5,12 @@
 import type { GestureAction, GestureDebugInfo } from './gestureRecognizer';
 import type { FingerState, ThumbState } from './handPosture';
 
-export type RecognisedAction = { action: GestureAction; timeMs: number };
+export type RecognisedAction = {
+  action: GestureAction;
+  timeMs: number;
+  /** Why the action was not sent to the reader, or null when it was sent. */
+  ignoredBecause?: string | null;
+};
 
 const FINGER_LABELS: Record<FingerState, string> = {
   extended: 'up',
@@ -40,8 +45,9 @@ export function formatGestureDebug(
         ].join(', ')
       : 'none';
   const pinch = debug.pinchDistance === null ? 'none' : `${debug.pinchDistance.toFixed(2)} hand sizes`;
+  const ignored = lastAction?.ignoredBecause ? `, ignored: ${lastAction.ignoredBecause}` : '';
   const action = lastAction
-    ? `${describeAction(lastAction.action)} (${((nowMs - lastAction.timeMs) / 1000).toFixed(1)} s ago)`
+    ? `${describeAction(lastAction.action)}${ignored} (${((nowMs - lastAction.timeMs) / 1000).toFixed(1)} s ago)`
     : 'none yet';
 
   return [
