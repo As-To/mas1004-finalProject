@@ -55,6 +55,10 @@ export class GestureSimulator {
         ring: between(fromPose.ring, toPose.ring, amount),
         pinky: between(fromPose.pinky, toPose.pinky, amount),
         thumb: between(fromPose.thumb, toPose.thumb, amount),
+        pinch:
+          fromPose.pinch !== undefined && toPose.pinch !== undefined
+            ? between(fromPose.pinch, toPose.pinch, amount)
+            : toPose.pinch,
       };
       const placement: HandPlacement = {
         ...to,

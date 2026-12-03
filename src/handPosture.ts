@@ -15,7 +15,17 @@ export type Point = { x: number; y: number };
 
 export type FingerName = 'index' | 'middle' | 'ring' | 'pinky';
 export type FingerState = 'extended' | 'folded' | 'unclear';
-export type Posture = 'open-palm' | 'unknown';
+export type ThumbState = 'out' | 'tucked' | 'unclear';
+
+/**
+ * - open-palm: the four fingers are extended.
+ * - pointing: only the index finger is extended and the thumb is tucked in.
+ * - v-sign: the index and middle fingers are extended, the ring and little fingers are folded.
+ * - pinch: the zoom posture. The middle, ring and little fingers are folded while the
+ *   thumb and index finger either touch or are both stretched out.
+ * - unknown: anything else, including postures between two of the above.
+ */
+export type Posture = 'open-palm' | 'pointing' | 'v-sign' | 'pinch' | 'unknown';
 
 export type HandMeasurements = {
   /** Size of the palm, in image heights. */
@@ -23,13 +33,18 @@ export type HandMeasurements = {
   /** Centre of the palm, in image heights. */
   palmCenter: Point;
   fingers: Record<FingerName, FingerState>;
+  thumb: ThumbState;
+  /** Distance between the thumb tip and the index fingertip, in hand sizes. */
+  pinchDistance: number;
   posture: Posture;
 };
 
 export const LANDMARK_COUNT = 21;
 
 const WRIST = 0;
+const THUMB_TIP = 4;
 const INDEX_KNUCKLE = 5;
+const INDEX_TIP = 8;
 const MIDDLE_KNUCKLE = 9;
 const RING_KNUCKLE = 13;
 const PINKY_KNUCKLE = 17;
@@ -77,12 +92,48 @@ function classifyFinger(points: readonly Point[], finger: FingerName, config: Po
   return 'unclear';
 }
 
-function classifyPosture(fingers: Record<FingerName, FingerState>): Posture {
+function classifyThumb(thumbReach: number, config: PostureConfig): ThumbState {
+  if (thumbReach >= config.thumbOutMinReach) return 'out';
+  if (thumbReach <= config.thumbTuckedMaxReach) return 'tucked';
+  return 'unclear';
+}
+
+type PinchMeasurements = {
+  /** Thumb tip to index fingertip, in hand sizes. */
+  pinchDistance: number;
+  /** Index knuckle to the point halfway between the two tips, in hand sizes. */
+  pinchReach: number;
+};
+
+function classifyPosture(
+  fingers: Record<FingerName, FingerState>,
+  thumb: ThumbState,
+  pinch: PinchMeasurements,
+  config: PostureConfig,
+): Posture {
   const { index, middle, ring, pinky } = fingers;
 
   if (index === 'extended' && middle === 'extended' && ring === 'extended' && pinky === 'extended') {
     return 'open-palm';
   }
+  if (index === 'extended' && middle === 'extended' && ring === 'folded' && pinky === 'folded') {
+    return 'v-sign';
+  }
+
+  const otherFingersFolded = middle === 'folded' && ring === 'folded' && pinky === 'folded';
+  if (!otherFingersFolded) return 'unknown';
+
+  // Pointing and the zoom posture differ only by the thumb: tucked in, or taking part.
+  if (index === 'extended' && thumb === 'tucked') return 'pointing';
+
+  // Fingertips together. In a fist they also are, but pressed against the palm.
+  const closedPinch =
+    pinch.pinchDistance <= config.pinchClosedMaxDistance && pinch.pinchReach >= config.pinchMinReach;
+  // Thumb and index finger both stretched out, as at the end of a zoom-in.
+  // A thumb resting on a curled index finger, as when holding a utensil, does not count.
+  const openPinch = thumb === 'out' && index !== 'folded';
+  if (closedPinch || openPinch) return 'pinch';
+
   return 'unknown';
 }
 
@@ -120,5 +171,22 @@ export function measureHand(
     pinky: classifyFinger(points, 'pinky', config),
   };
 
-  return { handSize, palmCenter, fingers, posture: classifyPosture(fingers) };
+  const thumbTip = points[THUMB_TIP];
+  const indexTip = points[INDEX_TIP];
+  const indexKnuckle = points[INDEX_KNUCKLE];
+  const betweenTips = { x: (thumbTip.x + indexTip.x) / 2, y: (thumbTip.y + indexTip.y) / 2 };
+  const pinch: PinchMeasurements = {
+    pinchDistance: distance(thumbTip, indexTip) / handSize,
+    pinchReach: distance(indexKnuckle, betweenTips) / handSize,
+  };
+  const thumb = classifyThumb(distance(thumbTip, indexKnuckle) / handSize, config);
+
+  return {
+    handSize,
+    palmCenter,
+    fingers,
+    thumb,
+    pinchDistance: pinch.pinchDistance,
+    posture: classifyPosture(fingers, thumb, pinch, config),
+  };
 }

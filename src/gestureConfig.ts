@@ -30,13 +30,27 @@ export const GESTURE_CONFIG = {
      */
     fingerExtendedMinStraightness: 0.88,
     fingerFoldedMaxStraightness: 0.72,
+    /**
+     * Thumb reach = (thumb tip to index knuckle), in hand sizes.
+     * A thumb folded over the fingers stays near 0.2; a stretched thumb is near 0.7.
+     * Between the two values the thumb is "unclear" and no posture needing it is recognised.
+     */
+    thumbTuckedMaxReach: 0.4,
+    thumbOutMinReach: 0.5,
+    /** Thumb tip and index fingertip closer than this count as touching (hand sizes). */
+    pinchClosedMaxDistance: 0.5,
+    /** Touching fingertips must be at least this far from the index knuckle, otherwise it is a fist (hand sizes). */
+    pinchMinReach: 0.4,
   },
 
   /** Rules shared by every gesture. */
   general: {
     /** A gesture in progress survives this long without its posture (blur, one bad frame) before it is cancelled. */
     postureGraceMs: 120,
-    /** After a page turn or a zoom reset, the posture must be gone for this long before the same gesture can start again. */
+    /**
+     * A gesture has ended once its posture has been gone for this long.
+     * Until then a page turn or a zoom reset cannot happen again, and a zoom keeps its direction.
+     */
     gestureEndMs: 250,
   },
 
@@ -56,6 +70,38 @@ export const GESTURE_CONFIG = {
     maxVerticalRatio: 0.6,
     /** No new swipe can start for this long after a page turn. */
     cooldownMs: 700,
+  },
+
+  /** Thumb and index finger moving apart or together: zoom in or out, one step at a time. */
+  zoom: {
+    /** The zoom posture must first be held this long with the fingers not moving. */
+    steadyMs: 250,
+    /** How much the distance between the fingertips may change while still counting as "not moving" (hand sizes). */
+    steadyTolerance: 0.1,
+    /** Change in distance between the fingertips needed for the first zoom step (hand sizes). */
+    firstStepDistance: 0.25,
+    /** Change needed for each further zoom step in the same direction (hand sizes). */
+    stepDistance: 0.15,
+  },
+
+  /** Raised index finger, moving the hand: move around the zoomed document. */
+  move: {
+    /** The pointing posture must be held this long before the hand moves the document. */
+    startMs: 150,
+    /** Hand movements smaller than this are ignored, so a trembling hand does not shake the page (hand sizes). */
+    deadZone: 0.04,
+    /** A jump larger than this between two frames is a tracking glitch and is ignored (hand sizes). */
+    maxJump: 1,
+    /** Share of each new hand position taken into account, from 0 to 1. Lower is smoother but slower to follow. */
+    smoothing: 0.5,
+    /** How far the document moves: fraction of the visible reading area per hand size of hand movement. */
+    visibleAreasPerHandSize: 0.6,
+  },
+
+  /** V sign held still: reset the zoom. */
+  resetZoom: {
+    /** How long the V sign must be held. */
+    holdMs: 600,
   },
 };
 

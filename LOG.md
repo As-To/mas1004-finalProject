@@ -344,3 +344,28 @@ Remaining problems:
 Student check:
 Pending. Enable the camera, tick "Debug mode", and try both swipes with each hand: raise an open palm, hold it still for a moment, then swipe.
 
+## 2026-12-03 — Step 8: recognise zoom, movement and reset gestures
+
+Implemented:
+- Three more postures in `src/handPosture.ts`. Pointing: index extended, the other three fingers folded, thumb tucked in. V sign: index and middle extended, ring and little fingers folded. Zoom posture: the other three fingers folded, with thumb and index either touching or both stretched out. Pointing and the zoom posture differ only by the thumb. A thumb halfway between the two is not recognised as either.
+- Zoom: the zoom posture must first be held with the fingers not moving (250 ms). Then each change of the thumb-to-index distance gives one `zoom-in` or `zoom-out` step (0.25 hand sizes for the first step, 0.15 for each further one). The distance is divided by the hand size, so moving the hand towards the camera does not zoom. One gesture zooms in one direction only: relaxing the fingers afterwards does not undo the zoom. The other direction is accepted once the posture has been released.
+- Movement: after the pointing posture has been held for 150 ms, the movement of the palm gives `move` actions. Moving the hand to the student's right shows what is further right, moving it down shows what is further down (the same directions as the manual buttons). Small trembling is ignored and the movement stops when the posture is lost.
+- Reset: a V sign held for 600 ms gives one `reset-zoom`. It cannot repeat until the V sign has been released.
+- The page-turning swipes are unchanged.
+- Debug mode also shows the thumb state, the thumb-to-index distance and the new actions. The gestures are still not connected to the PDF reader.
+
+Checks:
+- `npm test`: 7 test files, 111 tests passed. `npm run build` passed.
+- Each protection was switched off in turn (steady start, single direction, two-frame confirmation, one reset per hold, dead zone, jump filter, pointing delay) and each time at least one test failed, so the tests do depend on them.
+- Run by the agent in headless Chrome with real photographs as the camera image: a pointing hand moved left and down gave `move` actions in the matching directions, a V sign gave nothing after 0.45 s and exactly one `reset-zoom` over 3 s, a fist gave nothing, and an open palm still gave `next-pages`.
+
+Remaining problems:
+- The zoom gesture has only been checked with simulated landmarks. I found no usable real footage of a thumb and index finger moving apart, so the first real check of zooming is the student's.
+- The zoom posture needs the middle, ring and little fingers folded. A pinch made with those fingers extended (an "OK" sign) is not accepted, because opening it would end in an open palm.
+- Touching fingertips hidden in front of the palm look like a fist in the image and are not accepted. The pinch has to be visible beside the palm.
+- A real photograph of a hand gripping an object, thumb on a curled index finger, was first read as the zoom posture. The rule was tightened so that it is not. Holding a utensil may still come close to this posture.
+- Nothing has been tried with a real hand in front of a real webcam.
+
+Student check:
+Pending. With "Debug mode" on, try each gesture with both hands: thumb and index apart and together (other fingers folded, hold still first), raised index finger moving, V sign held, and the swipes again.
+

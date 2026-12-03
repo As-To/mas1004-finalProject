@@ -4,9 +4,15 @@ import {
   FIST,
   LOOSE_GRIP,
   OPEN_PALM,
+  PINCH_CLOSED,
+  PINCH_OPEN,
+  POINTING,
   RELAXED_OPEN_HAND,
   TEST_ASPECT_RATIO,
+  THUMB_UP,
+  V_SIGN,
   makeHand,
+  pinch,
   type HandPlacement,
   type HandPose,
 } from './testing/syntheticHand';
@@ -102,6 +108,108 @@ describe('open palm posture', () => {
   });
 });
 
+/** Placements used to check that a posture does not depend on the hand, its size or its angle. */
+const VARIED_PLACEMENTS: HandPlacement[] = [
+  CENTER,
+  { ...CENTER, leftHand: true },
+  { x: 0.25, y: 0.5, size: 0.1 },
+  { x: 0.7, y: 0.9, size: 0.35 },
+  { ...CENTER, rollDegrees: 30 },
+  { ...CENTER, rollDegrees: -30, leftHand: true },
+  { ...CENTER, yawDegrees: 25 },
+  { ...CENTER, pitchDegrees: 20 },
+];
+
+describe('pointing posture', () => {
+  it('recognises a raised index finger with the thumb tucked in', () => {
+    for (const placement of VARIED_PLACEMENTS) {
+      expect(postureOf(POINTING, placement)).toBe('pointing');
+    }
+  });
+
+  it('needs the other fingers to be folded', () => {
+    expect(postureOf({ ...POINTING, middle: 0 })).not.toBe('pointing');
+    expect(postureOf({ ...POINTING, pinky: 0 })).not.toBe('pointing');
+    expect(postureOf({ ...POINTING, index: 1 })).not.toBe('pointing');
+  });
+});
+
+describe('V sign posture', () => {
+  it('recognises the index and middle fingers raised', () => {
+    for (const placement of VARIED_PLACEMENTS) {
+      expect(postureOf(V_SIGN, placement)).toBe('v-sign');
+    }
+  });
+
+  it('does not depend on the thumb', () => {
+    expect(postureOf({ ...V_SIGN, thumb: 1 })).toBe('v-sign');
+  });
+
+  it('is not seen when a third finger is raised or only one is', () => {
+    expect(postureOf({ ...V_SIGN, ring: 0 })).not.toBe('v-sign');
+    expect(postureOf({ ...V_SIGN, middle: 1 })).not.toBe('v-sign');
+  });
+});
+
+describe('zoom posture', () => {
+  it('recognises thumb and index finger from touching to wide apart', () => {
+    for (const placement of VARIED_PLACEMENTS) {
+      for (const opening of [0, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1]) {
+        expect(postureOf(pinch(opening), placement), `opening ${opening}`).toBe('pinch');
+      }
+    }
+  });
+
+  it('measures a distance between the fingertips that grows as they move apart', () => {
+    const distances = [0, 0.25, 0.5, 0.75, 1].map(
+      (opening) => measureHand(makeHand(pinch(opening), CENTER), TEST_ASPECT_RATIO)!.pinchDistance,
+    );
+
+    expect(distances[0]).toBeLessThan(0.15);
+    expect(distances[4]).toBeGreaterThan(0.9);
+    for (let step = 1; step < distances.length; step += 1) {
+      expect(distances[step]).toBeGreaterThan(distances[step - 1]);
+    }
+  });
+
+  it('measures the same distance between the fingertips near the camera and far from it', () => {
+    const near = measureHand(makeHand(pinch(0.6), { ...CENTER, size: 0.35 }), TEST_ASPECT_RATIO)!;
+    const far = measureHand(makeHand(pinch(0.6), { ...CENTER, size: 0.1 }), TEST_ASPECT_RATIO)!;
+
+    expect(near.pinchDistance).toBeCloseTo(far.pinchDistance, 5);
+  });
+
+  it('needs the other three fingers to be folded', () => {
+    expect(postureOf({ ...PINCH_CLOSED, middle: 0, ring: 0, pinky: 0 })).not.toBe('pinch');
+    expect(postureOf({ ...PINCH_OPEN, middle: 0 })).not.toBe('pinch');
+  });
+
+  it('is told apart from pointing by the thumb', () => {
+    expect(postureOf(PINCH_OPEN)).toBe('pinch');
+    expect(postureOf(POINTING)).toBe('pointing');
+    // Halfway between the two, the posture is ambiguous and is not recognised.
+    expect(postureOf({ ...POINTING, thumb: 0.7 })).toBe('unknown');
+  });
+
+  it('is not seen in a fist, a loose grip or a thumb up', () => {
+    expect(postureOf(FIST)).toBe('unknown');
+    expect(postureOf(LOOSE_GRIP)).toBe('unknown');
+    expect(postureOf(THUMB_UP)).toBe('unknown');
+  });
+
+  it('is not seen when the thumb is out but the index finger is curled, as when holding a utensil', () => {
+    expect(postureOf({ index: 0.8, middle: 1, ring: 1, pinky: 1, thumb: 1 })).toBe('unknown');
+    expect(postureOf({ index: 0.6, middle: 0.8, ring: 0.8, pinky: 0.8, thumb: 0.9 })).toBe('unknown');
+  });
+
+  it('is not seen when touching fingertips are hidden in front of the palm', () => {
+    // Known limit of reading a flat image: seen from this side, a closed
+    // pinch cannot be told apart from a fist, so it is not accepted.
+    expect(postureOf(PINCH_CLOSED, { ...CENTER, yawDegrees: 25, leftHand: true })).toBe('unknown');
+    expect(postureOf(PINCH_CLOSED, { ...CENTER, yawDegrees: -25, leftHand: true })).toBe('pinch');
+  });
+});
+
 describe('landmarks detected on real photographs', () => {
   function realPostureOf(hand: RealHand): string | undefined {
     return measureHand(landmarksOf(hand), hand.aspectRatio)?.posture;
@@ -114,14 +222,37 @@ describe('landmarks detected on real photographs', () => {
     expect(realPostureOf(REAL_HANDS.openHandD)).toBe('open-palm');
   });
 
-  it('does not see an open palm in other real postures', () => {
-    expect(realPostureOf(REAL_HANDS.fist)).not.toBe('open-palm');
-    expect(realPostureOf(REAL_HANDS.pointingUp)).not.toBe('open-palm');
-    expect(realPostureOf(REAL_HANDS.pointingSideways)).not.toBe('open-palm');
-    expect(realPostureOf(REAL_HANDS.thumbUp)).not.toBe('open-palm');
-    expect(realPostureOf(REAL_HANDS.victory)).not.toBe('open-palm');
-    expect(realPostureOf(REAL_HANDS.okSign)).not.toBe('open-palm');
-    expect(realPostureOf(REAL_HANDS.pinchHoldingArrow)).not.toBe('open-palm');
+  it('recognises a real raised index finger, upright or sideways', () => {
+    expect(realPostureOf(REAL_HANDS.pointingUp)).toBe('pointing');
+    expect(realPostureOf(REAL_HANDS.pointingSideways)).toBe('pointing');
+  });
+
+  it('recognises a real V sign', () => {
+    expect(realPostureOf(REAL_HANDS.victory)).toBe('v-sign');
+  });
+
+  it('recognises a real pinch with the other fingers curled', () => {
+    expect(realPostureOf(REAL_HANDS.pinchHoldingArrow)).toBe('pinch');
+  });
+
+  it('sees no gesture posture in a real fist or a real thumb up', () => {
+    expect(realPostureOf(REAL_HANDS.fist)).toBe('unknown');
+    expect(realPostureOf(REAL_HANDS.thumbUp)).toBe('unknown');
+  });
+
+  it('does not accept a pinch made with the other fingers extended', () => {
+    // The zoom posture needs the other three fingers folded. With them
+    // extended, moving thumb and index apart would end in an open palm.
+    expect(realPostureOf(REAL_HANDS.okSign)).toBe('unknown');
+  });
+
+  it('reads the thumb of real hands', () => {
+    const thumbOf = (hand: RealHand) => measureHand(landmarksOf(hand), hand.aspectRatio)!.thumb;
+
+    expect(thumbOf(REAL_HANDS.pointingUp)).toBe('tucked');
+    expect(thumbOf(REAL_HANDS.fist)).toBe('tucked');
+    expect(thumbOf(REAL_HANDS.thumbUp)).toBe('out');
+    expect(thumbOf(REAL_HANDS.openHandB)).toBe('out');
   });
 
   it('reads the fingers of a real V sign and a real fist', () => {

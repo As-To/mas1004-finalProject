@@ -16,14 +16,29 @@ import {
   type Landmark,
   type Point,
   type Posture,
+  type ThumbState,
 } from './handPosture';
 
-export type GestureAction = { type: 'next-pages' } | { type: 'previous-pages' };
+export type GestureAction =
+  | { type: 'next-pages' }
+  | { type: 'previous-pages' }
+  | { type: 'zoom-in' }
+  | { type: 'zoom-out' }
+  /**
+   * Move around the zoomed document. `dx` and `dy` are fractions of the
+   * visible reading area: positive `dx` shows what is further right,
+   * positive `dy` shows what is further down.
+   */
+  | { type: 'move'; dx: number; dy: number }
+  | { type: 'reset-zoom' };
 
 /** What the recogniser saw on the last frame. Shown only in debug mode. */
 export type GestureDebugInfo = {
   posture: Posture | 'no-hand';
   fingers: Record<FingerName, FingerState> | null;
+  thumb: ThumbState | null;
+  /** Distance between the thumb tip and the index fingertip, in hand sizes. */
+  pinchDistance: number | null;
   /** What the recogniser is doing or waiting for, in plain words. */
   status: string;
 };
@@ -41,6 +56,19 @@ type SwipeProgress =
   | { phase: 'armed'; origin: Point; originHandSize: number; lastStillMs: number }
   | { phase: 'moving'; origin: Point; originHandSize: number; moveStartMs: number; movingFrames: number };
 
+type ZoomDirection = 1 | -1;
+
+type ZoomProgress =
+  | { phase: 'steadying'; steadyDistance: number; steadySinceMs: number }
+  | { phase: 'tracking'; anchor: number; previousDistance: number };
+
+type MoveProgress = {
+  /** Smoothed position of the palm, in image heights. */
+  position: Point;
+  /** Where the palm was when the document last moved. */
+  reference: Point;
+};
+
 const DEFAULT_ASPECT_RATIO = 4 / 3;
 
 function distance(first: Point, second: Point): number {
@@ -48,15 +76,25 @@ function distance(first: Point, second: Point): number {
 }
 
 export class GestureRecognizer {
-  /** The posture of the gesture in progress and when it was last seen. */
-  private current: { posture: GesturePosture; lastSeenMs: number } | null = null;
+  /** The posture of the gesture in progress, when it started and when it was last seen. */
+  private current: { posture: GesturePosture; sinceMs: number; lastSeenMs: number } | null = null;
+
   private swipe: SwipeProgress | null = null;
   private swipeCooldownUntilMs = Number.NEGATIVE_INFINITY;
+  private zoom: ZoomProgress | null = null;
   /**
-   * Set after a one-off action (a page turn). The same gesture cannot start
-   * again until its posture has been gone for `gestureEndMs`.
+   * Once a zoom gesture has zoomed in one direction it keeps that direction
+   * until the gesture has ended. Relaxing the fingers afterwards does not undo the zoom.
    */
-  private waitingForEnd: { posture: GesturePosture; lastSeenMs: number } | null = null;
+  private zoomDirection: ZoomDirection | null = null;
+  private move: MoveProgress | null = null;
+
+  /**
+   * Postures whose gesture has to end before it can act again, with the last
+   * time each one was seen. A gesture has ended once its posture has been
+   * gone for `gestureEndMs`.
+   */
+  private readonly waitingForEnd = new Map<GesturePosture, number>();
   private status = 'no hand';
 
   constructor(private readonly config: GestureConfig = GESTURE_CONFIG) {}
@@ -66,10 +104,10 @@ export class GestureRecognizer {
    * Call it when the camera is disabled or the document is closed or replaced.
    */
   reset(): void {
-    this.current = null;
-    this.swipe = null;
+    this.cancelGestureInProgress();
     this.swipeCooldownUntilMs = Number.NEGATIVE_INFINITY;
-    this.waitingForEnd = null;
+    this.zoomDirection = null;
+    this.waitingForEnd.clear();
     this.status = 'no hand';
   }
 
@@ -86,14 +124,16 @@ export class GestureRecognizer {
     aspectRatio: number = DEFAULT_ASPECT_RATIO,
   ): GestureUpdate {
     const hand = measureHand(landmarks, aspectRatio, this.config.posture);
-    const rawPosture: Posture | 'no-hand' = hand ? hand.posture : 'no-hand';
-    this.updateWaitingForEnd(rawPosture, timestampMs);
+    this.updateWaitingForEnd(hand ? hand.posture : null, timestampMs);
 
     if (!hand) {
       // Losing the hand cancels any unfinished gesture and never produces an action.
       this.cancelGestureInProgress();
       this.status = 'no hand';
-      return { actions: [], debug: { posture: 'no-hand', fingers: null, status: this.status } };
+      return {
+        actions: [],
+        debug: { posture: 'no-hand', fingers: null, thumb: null, pinchDistance: null, status: this.status },
+      };
     }
 
     const actions: GestureAction[] = [];
@@ -102,13 +142,36 @@ export class GestureRecognizer {
     if (!this.current) {
       this.status = 'no gesture posture';
     } else if (!postureIsCurrent) {
-      this.status = `${this.current.posture}: posture unclear, waiting`;
-    } else if (this.current.posture === 'open-palm') {
-      const action = this.updateSwipe(hand, timestampMs);
+      this.status = `waiting for the ${this.current.posture} posture to come back`;
+    } else {
+      let action: GestureAction | null;
+      switch (this.current.posture) {
+        case 'open-palm':
+          action = this.updateSwipe(hand, timestampMs);
+          break;
+        case 'pinch':
+          action = this.updateZoom(hand, timestampMs);
+          break;
+        case 'pointing':
+          action = this.updateMove(hand, timestampMs, this.current.sinceMs);
+          break;
+        case 'v-sign':
+          action = this.updateResetZoom(timestampMs, this.current.sinceMs);
+          break;
+      }
       if (action) actions.push(action);
     }
 
-    return { actions, debug: { posture: hand.posture, fingers: hand.fingers, status: this.status } };
+    return {
+      actions,
+      debug: {
+        posture: hand.posture,
+        fingers: hand.fingers,
+        thumb: hand.thumb,
+        pinchDistance: hand.pinchDistance,
+        status: this.status,
+      },
+    };
   }
 
   /**
@@ -131,22 +194,25 @@ export class GestureRecognizer {
     this.cancelGestureInProgress();
     if (posture === 'unknown') return false;
 
-    this.current = { posture, lastSeenMs: timestampMs };
+    this.current = { posture, sinceMs: timestampMs, lastSeenMs: timestampMs };
     return true;
   }
 
   private cancelGestureInProgress(): void {
     this.current = null;
     this.swipe = null;
+    this.zoom = null;
+    this.move = null;
   }
 
-  private updateWaitingForEnd(rawPosture: Posture | 'no-hand', timestampMs: number): void {
-    if (!this.waitingForEnd) return;
-
-    if (rawPosture === this.waitingForEnd.posture) {
-      this.waitingForEnd.lastSeenMs = timestampMs;
-    } else if (timestampMs - this.waitingForEnd.lastSeenMs >= this.config.general.gestureEndMs) {
-      this.waitingForEnd = null;
+  private updateWaitingForEnd(posture: Posture | null, timestampMs: number): void {
+    for (const [waitingPosture, lastSeenMs] of this.waitingForEnd) {
+      if (posture === waitingPosture) {
+        this.waitingForEnd.set(waitingPosture, timestampMs);
+      } else if (timestampMs - lastSeenMs >= this.config.general.gestureEndMs) {
+        this.waitingForEnd.delete(waitingPosture);
+        if (waitingPosture === 'pinch') this.zoomDirection = null;
+      }
     }
   }
 
@@ -163,7 +229,7 @@ export class GestureRecognizer {
   private updateSwipe(hand: HandMeasurements, timestampMs: number): GestureAction | null {
     const config = this.config.swipe;
 
-    if (this.waitingForEnd?.posture === 'open-palm') {
+    if (this.waitingForEnd.has('open-palm')) {
       this.swipe = null;
       this.status = 'swipe: done, lower or close the hand before the next swipe';
       return null;
@@ -232,21 +298,162 @@ export class GestureRecognizer {
 
     this.swipe = null;
     this.swipeCooldownUntilMs = timestampMs + config.cooldownMs;
-    this.waitingForEnd = { posture: 'open-palm', lastSeenMs: timestampMs };
+    this.waitingForEnd.set('open-palm', timestampMs);
 
     const action = swipeAction(horizontal);
     this.status = `swipe: recognised ${action.type}`;
     return action;
   }
+
+  /**
+   * Thumb and index finger moving apart (zoom in) or together (zoom out).
+   *
+   * 1. steadying: the zoom posture must first be held with the fingers not moving.
+   *    The distance between the fingertips at that moment is the starting point.
+   * 2. tracking: every time the distance has changed by one more step, one
+   *    zoom step is produced.
+   *
+   * The distance is measured in hand sizes, so moving the hand towards the
+   * camera does not zoom. A change must be seen on two frames in a row, so a
+   * one-frame error does not zoom. One gesture zooms in one direction only.
+   */
+  private updateZoom(hand: HandMeasurements, timestampMs: number): GestureAction | null {
+    const config = this.config.zoom;
+    const pinchDistance = hand.pinchDistance;
+
+    if (!this.zoom) {
+      this.zoom = { phase: 'steadying', steadyDistance: pinchDistance, steadySinceMs: timestampMs };
+      this.status = 'zoom: hold thumb and index finger steady';
+      return null;
+    }
+
+    if (this.zoom.phase === 'steadying') {
+      if (Math.abs(pinchDistance - this.zoom.steadyDistance) > config.steadyTolerance) {
+        this.zoom = { phase: 'steadying', steadyDistance: pinchDistance, steadySinceMs: timestampMs };
+        this.status = 'zoom: hold thumb and index finger steady';
+      } else if (timestampMs - this.zoom.steadySinceMs >= config.steadyMs) {
+        this.zoom = { phase: 'tracking', anchor: pinchDistance, previousDistance: pinchDistance };
+        this.status = this.zoomReadyStatus();
+      } else {
+        this.status = 'zoom: hold thumb and index finger steady';
+      }
+      return null;
+    }
+
+    // Use the smaller of the last two changes, so a single wrong frame cannot zoom.
+    const opened = Math.min(pinchDistance, this.zoom.previousDistance) - this.zoom.anchor;
+    const closed = this.zoom.anchor - Math.max(pinchDistance, this.zoom.previousDistance);
+    this.zoom.previousDistance = pinchDistance;
+
+    const needed = this.zoomDirection === null ? config.firstStepDistance : config.stepDistance;
+    let direction: ZoomDirection | null = null;
+    if (opened >= needed && this.zoomDirection !== -1) direction = 1;
+    else if (closed >= needed && this.zoomDirection !== 1) direction = -1;
+
+    if (direction === null) {
+      this.status = this.zoomReadyStatus();
+      return null;
+    }
+
+    this.zoom.anchor += direction * needed;
+    this.zoomDirection = direction;
+    this.waitingForEnd.set('pinch', timestampMs);
+
+    const action: GestureAction = direction === 1 ? { type: 'zoom-in' } : { type: 'zoom-out' };
+    this.status = `zoom: recognised ${action.type}`;
+    return action;
+  }
+
+  private zoomReadyStatus(): string {
+    if (this.zoomDirection === 1) return 'zoom: zooming in, release the posture to finish';
+    if (this.zoomDirection === -1) return 'zoom: zooming out, release the posture to finish';
+    return 'zoom: ready, move thumb and index finger apart or together';
+  }
+
+  /**
+   * Raised index finger: the document follows the movement of the hand.
+   *
+   * The movement of the palm is smoothed, and movements smaller than the dead
+   * zone are ignored. The movement stops as soon as the pointing posture is lost.
+   */
+  private updateMove(hand: HandMeasurements, timestampMs: number, postureSinceMs: number): GestureAction | null {
+    const config = this.config.move;
+
+    if (timestampMs - postureSinceMs < config.startMs) {
+      this.move = null;
+      this.status = 'move: hold the raised index finger';
+      return null;
+    }
+
+    if (!this.move || distance(hand.palmCenter, this.move.position) / hand.handSize > config.maxJump) {
+      this.move = { position: hand.palmCenter, reference: hand.palmCenter };
+      this.status = 'move: following the hand';
+      return null;
+    }
+
+    const position = {
+      x: this.move.position.x + (hand.palmCenter.x - this.move.position.x) * config.smoothing,
+      y: this.move.position.y + (hand.palmCenter.y - this.move.position.y) * config.smoothing,
+    };
+    this.move.position = position;
+    this.status = 'move: following the hand';
+
+    const horizontal = (position.x - this.move.reference.x) / hand.handSize;
+    const vertical = (position.y - this.move.reference.y) / hand.handSize;
+    if (Math.hypot(horizontal, vertical) < config.deadZone) return null;
+
+    this.move.reference = position;
+    return moveAction(horizontal, vertical, config.visibleAreasPerHandSize);
+  }
+
+  /**
+   * V sign held for a moment: reset the zoom, once.
+   * The V sign has to disappear before it can reset the zoom again.
+   */
+  private updateResetZoom(timestampMs: number, postureSinceMs: number): GestureAction | null {
+    if (this.waitingForEnd.has('v-sign')) {
+      this.status = 'reset: done, release the V sign';
+      return null;
+    }
+
+    const heldMs = timestampMs - postureSinceMs;
+    if (heldMs < this.config.resetZoom.holdMs) {
+      this.status = `reset: hold the V sign (${Math.round(heldMs)} of ${this.config.resetZoom.holdMs} ms)`;
+      return null;
+    }
+
+    this.waitingForEnd.set('v-sign', timestampMs);
+    this.status = 'reset: recognised reset-zoom';
+    return { type: 'reset-zoom' };
+  }
 }
 
-/**
+/*
  * The camera image is not mirrored: x grows towards the student's left.
- * (The preview is mirrored on screen, so there the hand also moves left.)
- *
+ * The preview is mirrored on screen, so there the hand moves the same way
+ * as the student's hand, like in a mirror.
+ */
+
+/**
  * A swipe to the student's left shows the next pair of pages.
  * A swipe to the student's right shows the previous pair.
  */
 function swipeAction(horizontalTravelInCameraImage: number): GestureAction {
   return horizontalTravelInCameraImage > 0 ? { type: 'next-pages' } : { type: 'previous-pages' };
+}
+
+/**
+ * The view follows the hand: moving the hand to the student's right shows
+ * what is further right in the document, moving it down shows what is further down.
+ */
+function moveAction(
+  horizontalTravelInCameraImage: number,
+  verticalTravelInCameraImage: number,
+  visibleAreasPerHandSize: number,
+): GestureAction {
+  return {
+    type: 'move',
+    dx: -horizontalTravelInCameraImage * visibleAreasPerHandSize,
+    dy: verticalTravelInCameraImage * visibleAreasPerHandSize,
+  };
 }

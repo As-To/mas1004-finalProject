@@ -16,6 +16,11 @@ export type HandPose = {
   pinky: number;
   /** Thumb: 0 is tucked across the palm, 1 is stretched out to the side. */
   thumb: number;
+  /**
+   * When set, the thumb and index finger form a pinch and `index` and `thumb`
+   * are ignored: 0 is fingertips touching, 1 is thumb and index stretched wide apart.
+   */
+  pinch?: number;
 };
 
 export type HandPlacement = {
@@ -43,6 +48,17 @@ export const RELAXED_OPEN_HAND: HandPose = { index: 0.15, middle: 0.15, ring: 0.
 export const FIST: HandPose = { index: 1, middle: 1, ring: 1, pinky: 1, thumb: 0 };
 /** Fingers half curled, as when holding a spoon or a cup. */
 export const LOOSE_GRIP: HandPose = { index: 0.5, middle: 0.5, ring: 0.5, pinky: 0.5, thumb: 0.5 };
+/** Index finger raised, the other fingers folded and the thumb tucked over them. */
+export const POINTING: HandPose = { index: 0, middle: 1, ring: 1, pinky: 1, thumb: 0 };
+export const V_SIGN: HandPose = { index: 0, middle: 0, ring: 1, pinky: 1, thumb: 0 };
+export const THUMB_UP: HandPose = { index: 1, middle: 1, ring: 1, pinky: 1, thumb: 1 };
+
+/** The zoom posture: 0 is fingertips touching, 1 is thumb and index stretched wide apart. */
+export function pinch(opening: number): HandPose {
+  return { index: 0, middle: 1, ring: 1, pinky: 1, thumb: 1, pinch: opening };
+}
+export const PINCH_CLOSED = pinch(0);
+export const PINCH_OPEN = pinch(1);
 
 /*
  * The hand is described in its own space, in palm lengths:
@@ -73,6 +89,20 @@ const THUMB_TUCKED: Vector[] = [
   [0.5, 0.52, 0.15],
   [0.4, 0.77, 0.22],
   [0.13, 0.87, 0.25],
+];
+
+/** Index finger and thumb when their tips touch in front of the palm, from base to tip. */
+const PINCH_CLOSED_INDEX: Vector[] = [
+  [0.29, 1.02, 0],
+  [0.5, 1.28, 0.15],
+  [0.72, 1.2, 0.28],
+  [0.86, 1.02, 0.32],
+];
+const PINCH_CLOSED_THUMB: Vector[] = [
+  [0.36, 0.24, 0.06],
+  [0.56, 0.52, 0.15],
+  [0.74, 0.72, 0.26],
+  [0.85, 0.96, 0.32],
 ];
 
 function radians(degrees: number): number {
@@ -107,11 +137,20 @@ function fingerPoints(finger: (typeof FINGERS)[number], curl: number): Vector[] 
 }
 
 function handPoints(pose: HandPose): Vector[] {
-  const thumb = THUMB_TUCKED.map((tucked, joint) => mix(tucked, THUMB_OUT[joint], pose.thumb));
+  let thumb = THUMB_TUCKED.map((tucked, joint) => mix(tucked, THUMB_OUT[joint], pose.thumb));
+  let index = fingerPoints(FINGERS[0], pose.index);
+
+  if (pose.pinch !== undefined) {
+    const opening = pose.pinch;
+    const straightIndex = fingerPoints(FINGERS[0], 0);
+    thumb = PINCH_CLOSED_THUMB.map((closed, joint) => mix(closed, THUMB_OUT[joint], opening));
+    index = PINCH_CLOSED_INDEX.map((closed, joint) => mix(closed, straightIndex[joint], opening));
+  }
+
   return [
     WRIST,
     ...thumb,
-    ...fingerPoints(FINGERS[0], pose.index),
+    ...index,
     ...fingerPoints(FINGERS[1], pose.middle),
     ...fingerPoints(FINGERS[2], pose.ring),
     ...fingerPoints(FINGERS[3], pose.pinky),
