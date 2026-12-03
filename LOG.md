@@ -439,3 +439,65 @@ Remaining problems:
 Student check:
 Pending. Open a cookbook, search for a recipe or an ingredient, select a result, search for something that is not there, then open another PDF.
 
+## 2026-12-03 — Steps 12 and 13: not done
+
+Step 12 (using the application while cooking) and Step 13 (one change at a time, chosen from what was observed) are the student's. They have not been done. There are no cooking observations in this log yet, and none of the gesture thresholds has been adjusted from real use.
+
+## 2026-12-03 — Step 14: final check
+
+Review against README.md:
+
+| Requirement | Status |
+| --- | --- |
+| Open a local PDF with an import button, one document at a time, close or replace it | Met in the automated tests and the browser checks. |
+| Nothing kept after the application is closed | Met: the source uses no storage (guarded by a test). |
+| Two pages side by side, next and previous pair, go to a page | Met in the automated tests and the browser checks. |
+| Zoom in, zoom out, move around when zoomed, reset the zoom | Met in the automated tests and the browser checks. |
+| Search for a word and go to the page | Met in the automated tests and the browser checks. |
+| All of this with manual controls, without the webcam | Met. |
+| Six gestures, with either hand | Recognition logic met in the tests with simulated hands. Swipe, pointing and V sign also worked in the browser with photographs of real hands. Zoom was only checked with simulated hands. Not checked with a real webcam. |
+| Enable and disable gesture control manually | Met in the browser checks. |
+| No visual or audio feedback for gestures in normal use | Met: debug mode is off by default and shows nothing until it is ticked. |
+| Natural movements are not commands; one swipe turns one pair | Protections are in place and tested with simulated movements. Whether they are enough while cooking is not known. |
+| MediaPipe Hand Landmarker, 21 landmarks, no training | Met. |
+| PDF and webcam images processed locally, not uploaded | Met, after a correction (see below). |
+| Large reading area, right sidebar with preview, status, camera controls and import button, accessible manual controls | Present. Whether the student is happy with it, including the new search card, is the student's to say. |
+| Observations and decisions from real use kept in LOG.md | Not done yet: Steps 12 and 13. |
+
+Found and corrected during this review:
+- The MediaPipe library (`@mediapipe/tasks-vision` 1.2.3) sends usage statistics to Google while hand detection runs. With the camera on for 100 seconds, the browser made two POST requests to `https://odml.pa.googleapis.com/v1/log`. One captured request held 190 bytes: the library version and a few counters and timings, no image, no landmarks, no document data and no cookies. The library's README says that it sends "metrics about the performance and utilization of the APIs" and gives no option to turn this off. A Content Security Policy in `index.html` now lets the page connect only to itself and to `cdn.jsdelivr.net`. After this change, in the same 100-second session on the production build, the browser reported the request as blocked, no request carrying data left the computer, and a swipe still turned the page afterwards. The browser console shows a "refused to connect" message when this happens.
+- The number beside the page field stayed on a dash instead of the total number of pages, and a last page shown alone was labelled "Pages 5-5 of 5". Both corrected.
+- A file name containing HTML was inserted into the page as markup. It is now inserted as text.
+- Removed code that wrote camera messages to a paragraph that no longer exists in the interface.
+
+Checks:
+- `npm test`: 12 test files, 193 tests passed. `npm run build` passed.
+- Production build served with `npm run preview` and driven in headless Chrome: 34 of 35 checks passed. The 35th was the check that the console stays empty; it now contains the expected message about the blocked statistics request.
+- Network requests during a full session (open a PDF, search, camera on for 75 seconds, a swipe, camera off): only two downloads from `cdn.jsdelivr.net` (the MediaPipe runtime) left the computer.
+- Clean copy: a fresh clone of the repository, `npm ci` (42 packages), `npm test` (193 passed) and `npm run build` all succeeded.
+- Debug mode is off by default.
+- All four dependencies are used: `pdfjs-dist`, `@mediapipe/tasks-vision`, `typescript`, `vite`, plus `vitest` for the tests.
+
+Not met or not checked:
+- No check has been made with a real webcam: every manual check of Steps 7 to 11 and of this step is still pending.
+- Steps 12 and 13 have not been done.
+- `getCameraErrorMessage` in `src/camera.ts` is no longer used by the interface. It is kept, with its test, in case the explanation of camera errors is wanted back: at the moment a camera that cannot start only shows "Error".
+
+Remaining limitations are listed in README.md under "Known limitations".
+
+For the student to decide:
+- `Bowls-Foods-Booklet.pdf` is a published booklet and the GitHub repository is public. Whether it may be shared there has not been checked.
+- The search card sits between the document card and the camera card. With results listed, the camera preview moves down.
+- A swipe now needs the open hand raised, fingers up, while it is held still.
+
+## 2026-12-03 — Step 15: final version
+
+Done:
+- README.md has installation and usage instructions, how to perform each gesture, a privacy section, the organisation of the code and the known limitations. The sections describing what the application should do were not changed.
+- The repository contains the source, the tests, the lock file and the hand model. `.gitignore` excludes `node_modules`, `dist`, PDFs and media files. No webcam recording or personal document was added.
+- All tests were run again (see Step 14).
+
+Not done:
+- This log does not yet contain the student's observations and decisions (Steps 12 and 13).
+- The push to GitHub. The account used for this work can only read `As-To/mas1004-finalProject`, so pushing there is not possible from here.
+
