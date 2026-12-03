@@ -43,7 +43,7 @@ app.innerHTML = `
       <section class="reader-panel" aria-labelledby="reader-heading">
         <div class="reader-heading-row">
           <div>
-            <p class="section-label">Reading area</p>
+
             <h2 id="reader-heading">Your open book</h2>
           </div>
           <span id="page-count" class="page-count">Pages &mdash; / &mdash;</span>
@@ -128,7 +128,7 @@ app.innerHTML = `
           </div>
           <div class="camera-actions">
             <button id="camera-toggle" class="secondary-button full-width" type="button">Enable camera</button>
-            <p id="camera-message" class="feature-note">Camera access starts only when enabled.</p>
+
             <label class="debug-toggle"><input id="debug-toggle" type="checkbox" /> Show hand landmarks</label>
           </div>
         </section>
@@ -435,7 +435,7 @@ async function startHandDetection(): Promise<void> {
     }
 
     handLandmarker = detector;
-    if (cameraMessage) cameraMessage.textContent = 'Hand detection is active. Debug landmarks are optional.';
+    // if (cameraMessage) cameraMessage.textContent = 'Hand detection is active. Debug landmarks are optional.';
     let lastVideoTime = -1;
 
     const detectFrame = (): void => {

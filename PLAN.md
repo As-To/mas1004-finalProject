@@ -3,8 +3,7 @@
 This is the plan I will follow for this project. I will give it to the coding
 agent one step at a time, not all at once, and read each step myself first.
 
-Each step says what I should ask for and how I know it worked. A step is not
-done because the agent says it is done. It is done when the check passes.
+Each step says what I should ask for and how I know it worked.
 
 The agent does all the coding, installs the dependencies, runs the
 commands, writes and runs the tests, and fixes errors. I do not need
@@ -13,8 +12,7 @@ to use the terminal myself.
 I will refer to README.md to understand what the application should do,
 and to AGENTS.md to understand how the agent should work.
 
-When something fails, I will give the agent the error text as it is,
-not my summary of it.
+When something fails, I will give the agent the error text as it is.
 
 I will not move to the next step until the current one works.
 
@@ -78,8 +76,6 @@ its pages side by side, like an open book.
 Allow me to close or replace the current document.
 
 Handle invalid PDF files without crashing the application.
-
-Write and run the tests for this step.
 ```
 
 Open a PDF from your computer.
@@ -90,7 +86,6 @@ Check:
 - A document with an odd number of pages is displayed correctly.
 - You can close the document and open another one.
 - The application handles an invalid file without crashing.
-- The tests pass.
 
 ## Step 3. Navigate through the document
 
@@ -126,7 +121,6 @@ and reset the zoom to its initial view.
 
 Make sure all parts of the zoomed document remain accessible.
 
-Write and run the tests for this step.
 ```
 
 Try reading a small piece of text in your PDF.

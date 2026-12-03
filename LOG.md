@@ -60,6 +60,66 @@ Pending student visual comparison with an opened PDF.
 Decision:
 Pending student confirmation.
 
+## 2026-12-03 — Allow a taller scrollable reading area
+
+Observation:
+The reading area still needed more height, even if the overall web page had to scroll vertically.
+
+Reason:
+Give the PDF more vertical room without changing the current width or column layout.
+
+Change:
+Removed the application’s fixed viewport-height cap and gave the workspace additional vertical height. The page can now scroll vertically while the reader keeps the same width and sidebar column.
+
+Checks:
+Pending visual check; automated functionality is unchanged.
+
+After the change:
+Pending student visual check.
+
+Decision:
+Pending student confirmation.
+
+## 2026-12-03 — Increase reading-area height
+
+Observation:
+The beige PDF display area needed more vertical space while its width, layout, colors, and functionality were already suitable.
+
+Reason:
+Make the PDF easier to read by giving the flexible reading area more of the available browser height.
+
+Change:
+Reduced only vertical spacing around the reader: app top/bottom padding, top-bar margin, reader-panel padding, heading spacing, and control offset. The reading area now receives the recovered height without changing the column widths, palette, layout structure, or behavior.
+
+Checks:
+Pending visual check; automated functionality is unchanged.
+
+After the change:
+Pending student visual check.
+
+Decision:
+Pending student confirmation.
+
+## 2026-12-03 — Refresh cooking-app visual design
+
+Observation:
+The interface needed a stronger cooking-app visual identity with clearer typography, spacing, alignment, and a warmer color palette.
+
+Reason:
+Make the PDF reader feel polished and cooking-oriented while keeping the document as the main focus and preserving all existing controls.
+
+Change:
+Refreshed the interface styling with white, cream (`#FFF8F0`), orange (`#EA580C`), and charcoal (`#292524`). Improved heading hierarchy, control spacing, borders, shadows, focus states, sidebar cards, camera preview styling, and responsive layout without changing the TypeScript behavior or DOM functionality.
+
+Checks:
+`npm test` passed with 4 test files and 14 tests. `npm run build` passed.
+
+After the change:
+Pending student visual check at the running development server.
+
+Decision:
+Pending student confirmation.
+
 ## 2026-12-02 — Detect hand landmarks
 
 Observation:
