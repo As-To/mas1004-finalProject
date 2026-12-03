@@ -86,6 +86,8 @@ export class GestureRecognizer {
    * gone for `gestureEndMs`.
    */
   private readonly waitingForEnd = new Map<GesturePosture, number>();
+  /** Where the hand was on the previous frame, to notice impossible jumps and missing frames. */
+  private previousFrame: { timestampMs: number; palmCenter: Point | null } | null = null;
   private status = 'no hand';
 
   constructor(private readonly config: GestureConfig = GESTURE_CONFIG) {}
@@ -99,6 +101,7 @@ export class GestureRecognizer {
     this.swipeCooldownUntilMs = Number.NEGATIVE_INFINITY;
     this.zoomDirection = null;
     this.waitingForEnd.clear();
+    this.previousFrame = null;
     this.status = 'no hand';
   }
 
@@ -115,6 +118,8 @@ export class GestureRecognizer {
     aspectRatio: number = DEFAULT_ASPECT_RATIO,
   ): GestureUpdate {
     const hand = measureHand(landmarks, aspectRatio, this.config.posture);
+    if (this.handPositionIsUnreliable(hand, timestampMs)) this.cancelGestureInProgress();
+    this.previousFrame = { timestampMs, palmCenter: hand ? hand.palmCenter : null };
     this.updateWaitingForEnd(hand ? hand.posture : null, timestampMs);
 
     if (!hand) {
@@ -166,6 +171,23 @@ export class GestureRecognizer {
   }
 
   /**
+   * A gesture needs an unbroken view of one hand. It cannot continue when the
+   * video frames stopped for a while, when time went backwards, or when the
+   * detected hand moved faster than a hand can, which happens when the
+   * detection jumps from one hand to the other.
+   */
+  private handPositionIsUnreliable(hand: HandMeasurements | null, timestampMs: number): boolean {
+    if (!this.previousFrame) return false;
+
+    const elapsedMs = timestampMs - this.previousFrame.timestampMs;
+    if (elapsedMs <= 0 || elapsedMs > this.config.general.maxFrameGapMs) return true;
+    if (!hand || !this.previousFrame.palmCenter) return false;
+
+    const travelled = distance(hand.palmCenter, this.previousFrame.palmCenter) / hand.handSize;
+    return travelled / (elapsedMs / 1000) > this.config.general.maxHandSpeed;
+  }
+
+  /**
    * Keeps track of which gesture posture is in progress.
    *
    * A gesture in progress survives a few frames without its posture, because
@@ -210,7 +232,7 @@ export class GestureRecognizer {
   /**
    * Open palm, then a clear horizontal movement.
    *
-   * 1. steadying: the open palm must first be held still.
+   * 1. steadying: the open palm must first be held still, raised with the fingers up.
    * 2. armed: the palm is resting; its position is the start of the swipe.
    * 3. moving: the palm left its resting position and must travel far enough,
    *    mostly sideways, within a short time.
@@ -233,13 +255,19 @@ export class GestureRecognizer {
 
     if (!this.swipe) {
       this.swipe = { phase: 'steadying', restPoint: hand.palmCenter, restSinceMs: timestampMs };
-      this.status = 'swipe: hold the open palm still';
+      this.status =
+        hand.tiltDegrees > config.maxTiltDegrees
+          ? 'swipe: raise the open hand, fingers up'
+          : 'swipe: hold the open palm still';
       return null;
     }
 
     if (this.swipe.phase === 'steadying') {
       const wandered = distance(hand.palmCenter, this.swipe.restPoint) / hand.handSize;
-      if (wandered > config.stillRadius) {
+      if (hand.tiltDegrees > config.maxTiltDegrees) {
+        this.swipe = { phase: 'steadying', restPoint: hand.palmCenter, restSinceMs: timestampMs };
+        this.status = 'swipe: raise the open hand, fingers up';
+      } else if (wandered > config.stillRadius) {
         this.swipe = { phase: 'steadying', restPoint: hand.palmCenter, restSinceMs: timestampMs };
         this.status = 'swipe: hold the open palm still';
       } else if (timestampMs - this.swipe.restSinceMs >= config.armMs) {
@@ -376,7 +404,7 @@ export class GestureRecognizer {
       return null;
     }
 
-    if (!this.move || distance(hand.palmCenter, this.move.position) / hand.handSize > config.maxJump) {
+    if (!this.move) {
       this.move = { position: hand.palmCenter, reference: hand.palmCenter };
       this.status = 'move: following the hand';
       return null;

@@ -71,9 +71,15 @@ export class GestureSimulator {
         x: between(from.x, to.x, amount),
         y: between(from.y, to.y, amount),
         size: between(from.size ?? 0.2, to.size ?? 0.2, amount),
+        rollDegrees: between(from.rollDegrees ?? 0, to.rollDegrees ?? 0, amount),
       };
       this.frame(makeHand(pose, placement), placement.aspectRatio);
     }
+  }
+
+  /** No video frame arrives for a while, as when the browser tab is in the background. */
+  skip(durationMs: number): void {
+    this.timeMs += durationMs;
   }
 
   /** No hand is detected for a while. */

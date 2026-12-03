@@ -32,6 +32,11 @@ export type HandMeasurements = {
   handSize: number;
   /** Centre of the palm, in image heights. */
   palmCenter: Point;
+  /**
+   * How far the hand leans away from upright, in degrees: 0 when the fingers
+   * point straight up in the image, 90 when they point sideways, 180 when they point down.
+   */
+  tiltDegrees: number;
   fingers: Record<FingerName, FingerState>;
   thumb: ThumbState;
   /** Distance between the thumb tip and the index fingertip, in hand sizes. */
@@ -164,6 +169,9 @@ export function measureHand(
     y: palmPoints.reduce((sum, point) => sum + point.y, 0) / palmPoints.length,
   };
 
+  const palmDirection = { x: points[MIDDLE_KNUCKLE].x - points[WRIST].x, y: points[MIDDLE_KNUCKLE].y - points[WRIST].y };
+  const tiltDegrees = (Math.atan2(Math.abs(palmDirection.x), -palmDirection.y) * 180) / Math.PI;
+
   const fingers: Record<FingerName, FingerState> = {
     index: classifyFinger(points, 'index', config),
     middle: classifyFinger(points, 'middle', config),
@@ -184,6 +192,7 @@ export function measureHand(
   return {
     handSize,
     palmCenter,
+    tiltDegrees,
     fingers,
     thumb,
     pinchDistance: pinch.pinchDistance,

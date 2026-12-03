@@ -392,3 +392,29 @@ Remaining problems:
 Student check:
 Pending. Open a PDF, enable the camera and try every gesture, then check that the buttons still work while the camera is on and that nothing happens when it is off.
 
+## 2026-12-03 — Step 10: review of the protections against accidental gestures
+
+Review:
+The recognition logic was read again with ordinary kitchen movements in mind. What was already in place: every gesture needs a stable starting posture (palm held still, fingers steady, pointing or V sign held), enough movement, and no gesture is recognised from a single frame. A page turn needs the open palm to disappear and a cooldown before the next one. Losing the hand cancels the gesture in progress. Nothing reaches the reader without an open PDF.
+
+Three gaps were found and closed:
+- An open hand in any direction could start a swipe, for example a hand reaching in sideways, pausing, then pulling back. The open hand must now be raised, fingers up within 60 degrees, while it is held still. It may lean over once the swipe has started.
+- When two hands are visible, the detection can jump from one to the other, which looked like a very fast movement. A hand "moving" faster than 30 hand sizes per second now cancels the gesture in progress.
+- If no video frame arrives for more than 400 ms (browser tab in the background, computer busy), the gesture in progress is cancelled instead of continuing from old positions.
+
+All three values are in `src/gestureConfig.ts` (`swipe.maxTiltDegrees`, `general.maxHandSpeed`, `general.maxFrameGapMs`).
+
+Checks:
+- `npm test`: 10 test files, 167 tests passed. `npm run build` passed. The new file `src/accidentalGestures.test.ts` simulates stirring, reaching across and taking something, an open hand resting sideways or fingers down, waving, opening and closing the hand, postures that only pass by, a hand held still, detection jumping between two hands, flickering detection, missing frames and a hand too far away. None of them sends an action to the reader, and an intentional swipe still works afterwards.
+- Switching each of the three new protections off made at least one test fail.
+- Run by the agent in headless Chrome with real photographs: a real open hand with the fingers down, held then slid sideways, did not turn the page (debug status: "raise the open hand, fingers up"); a fist moved in circles, an open hand crossing the view without stopping, and an open hand jumping between two places did not turn the page; an intentional swipe afterwards did.
+- Across four camera off/on cycles the hand detection restarted each time (first detection about 0.3 s after enabling) and ran at 29 to 47 detections per second on this computer, which was busy with other work at the time.
+
+Remaining problems:
+- These are simulations and still photographs. They do not show what happens with real hands while cooking. That is Step 10's manual check and Step 12, which only the student can do.
+- A raised open hand that pauses and then moves sideways is a swipe, whether it was meant or not. So is thumb and index finger held steady and then moved apart with the other fingers folded.
+- When the computer is very busy and frames arrive late, gestures are cancelled rather than recognised. On a slow computer this may make gestures harder to perform.
+
+Student check:
+Pending. Open a PDF, enable the camera and move your hands as you would while cooking: hold a spoon, mix, pick something up, reach past the computer. Then try the intentional gestures again.
+

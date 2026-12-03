@@ -52,6 +52,14 @@ export const GESTURE_CONFIG = {
      * Until then a page turn or a zoom reset cannot happen again, and a zoom keeps its direction.
      */
     gestureEndMs: 250,
+    /**
+     * A hand cannot really move faster than this (hand sizes per second; a fast swipe is about 15).
+     * A faster "movement" means the detection jumped, for example from one hand to the other,
+     * and the gesture in progress is cancelled.
+     */
+    maxHandSpeed: 30,
+    /** If no video frame arrives for this long, the gesture in progress is cancelled: what happened meanwhile is unknown. */
+    maxFrameGapMs: 400,
   },
 
   /** Open palm, swipe left or right: next or previous pair of pages. */
@@ -60,6 +68,12 @@ export const GESTURE_CONFIG = {
     armMs: 200,
     /** How far the palm may wander while still counting as "held still" (hand sizes). */
     stillRadius: 0.3,
+    /**
+     * While it is held still, the open hand must be raised: fingers pointing up, give or take this angle.
+     * An open hand reaching in sideways or resting with the fingers down cannot start a swipe.
+     * The hand may lean further once the swipe has started.
+     */
+    maxTiltDegrees: 60,
     /** Horizontal distance the palm must travel from its resting position (hand sizes). */
     minDistance: 1.2,
     /** The swipe must cover that distance within this time after leaving the resting position. */
@@ -90,8 +104,6 @@ export const GESTURE_CONFIG = {
     startMs: 150,
     /** Hand movements smaller than this are ignored, so a trembling hand does not shake the page (hand sizes). */
     deadZone: 0.04,
-    /** A jump larger than this between two frames is a tracking glitch and is ignored (hand sizes). */
-    maxJump: 1,
     /** Share of each new hand position taken into account, from 0 to 1. Lower is smoother but slower to follow. */
     smoothing: 0.5,
     /** How far the document moves: fraction of the visible reading area per hand size of hand movement. */
