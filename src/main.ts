@@ -8,6 +8,7 @@ import {
   NO_DOCUMENT,
   applyReaderAction,
   clampScroll,
+  describeDisplayedPages,
   getLastPairStart,
   getPagePair,
   hasDocument,
@@ -79,7 +80,7 @@ app.innerHTML = `
           <label class="page-jump">
             <span>Page</span>
             <input id="page-input" type="number" value="1" min="1" disabled aria-label="Current page" />
-            <span>of &mdash;</span>
+            <span id="page-total">of &mdash;</span>
           </label>
           <button id="next-pages" class="icon-button" type="button" disabled aria-label="Next pages">&rarr;</button>
           <span class="control-divider" aria-hidden="true"></span>
@@ -176,6 +177,7 @@ const documentDescription = document.querySelector<HTMLParagraphElement>('#docum
 const documentMessage = document.querySelector<HTMLParagraphElement>('#document-message');
 const pageCount = document.querySelector<HTMLSpanElement>('#page-count');
 const pageInput = document.querySelector<HTMLInputElement>('#page-input');
+const pageTotal = document.querySelector<HTMLSpanElement>('#page-total');
 const previousButton = document.querySelector<HTMLButtonElement>('#previous-pages');
 const nextButton = document.querySelector<HTMLButtonElement>('#next-pages');
 const zoomOutButton = document.querySelector<HTMLButtonElement>('#zoom-out');
@@ -262,14 +264,8 @@ function updateNavigationState(): void {
     else pageInput.removeAttribute('max');
   }
 
-  if (pageCount) {
-    if (!documentOpen) {
-      pageCount.textContent = 'Pages — / —';
-    } else {
-      const secondPage = Math.min(currentPage + 1, totalPages);
-      pageCount.textContent = `Pages ${currentPage}-${secondPage} of ${totalPages}`;
-    }
-  }
+  if (pageTotal) pageTotal.textContent = documentOpen ? `of ${totalPages}` : 'of —';
+  if (pageCount) pageCount.textContent = documentOpen ? describeDisplayedPages(reader) : 'Pages — / —';
 
   if (zoomReadout) zoomReadout.textContent = `${Math.round(zoom * 100)}%`;
   if (zoomOutButton) zoomOutButton.disabled = !documentOpen || zoom <= MIN_ZOOM;

@@ -91,6 +91,13 @@ export function getPreviousPairStart(currentStart: number, totalPages: number): 
   return Math.max(getPairStartForPage(currentStart, totalPages) - 2, 1);
 }
 
+/** The pages currently displayed, in words: "Pages 3-4 of 10", or "Page 5 of 5" when the last page is alone. */
+export function describeDisplayedPages(state: ReaderState): string {
+  const [firstPage, secondPage] = getPagePair(state.currentPage, state.totalPages);
+  if (secondPage === null) return `Page ${firstPage} of ${state.totalPages}`;
+  return `Pages ${firstPage}-${secondPage} of ${state.totalPages}`;
+}
+
 export function isValidPageNumber(page: number, totalPages: number): boolean {
   return Number.isInteger(page) && page >= 1 && page <= totalPages;
 }

@@ -8,6 +8,7 @@ import {
   applyReaderAction,
   clampScroll,
   clampZoom,
+  describeDisplayedPages,
   getNextPairStart,
   getPagePair,
   getPairStartForPage,
@@ -74,6 +75,18 @@ describe('movement boundaries', () => {
   it('does not move a document that fits in the visible area', () => {
     expect(clampScroll(120, 800, 800)).toBe(0);
     expect(clampScroll(120, 600, 800)).toBe(0);
+  });
+});
+
+describe('describing the displayed pages', () => {
+  it('names both pages of a pair', () => {
+    expect(describeDisplayedPages(openDocument(10))).toBe('Pages 1-2 of 10');
+    expect(describeDisplayedPages({ totalPages: 10, currentPage: 9, zoom: 1 })).toBe('Pages 9-10 of 10');
+  });
+
+  it('names a single page when the last page is alone', () => {
+    expect(describeDisplayedPages({ totalPages: 5, currentPage: 5, zoom: 1 })).toBe('Page 5 of 5');
+    expect(describeDisplayedPages(openDocument(1))).toBe('Page 1 of 1');
   });
 });
 
