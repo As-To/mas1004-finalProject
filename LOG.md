@@ -418,3 +418,24 @@ Remaining problems:
 Student check:
 Pending. Open a PDF, enable the camera and move your hands as you would while cooking: hold a spoon, mix, pick something up, reach past the computer. Then try the intentional gestures again.
 
+## 2026-12-03 — Step 11: search inside the document
+
+Implemented:
+- `src/pdfSearch.ts` reads the text of each page with PDF.js the first time a search is made, and keeps it in memory until the document is closed. There is no OCR and no AI: only the text that the PDF contains.
+- The search ignores upper and lower case and accents ("creme brulee" finds "Crème brûlée"), and finds a phrase that continues on the next line.
+- A new "Search" card in the sidebar, between the document card and the camera card: a field, a button, a message and the list of matching pages. Each result shows the page number, the number of matches and the text around the first match. Selecting a result sends the same `go-to-page` action as the page number field.
+- Messages: how many pages contain the text, "No page contains …" when nothing is found, and "This document has no text to search. It may be a scan." for a document made only of images.
+- The search field and the results are emptied whenever a document is opened or closed. An answer that arrives after the document changed is ignored.
+- `src/testing/testPdf.ts` writes small PDF files with known text for the tests, so no outside document is needed.
+
+Checks:
+- `npm test`: 11 test files, 186 tests passed. `npm run build` passed. The search tests include real PDF files (a 6-page cookbook, a 3-page document, a document without text) opened with PDF.js, and cover opening, searching, going to a result and replacing the document.
+- Run by the agent in headless Chrome, 30 checks, all passed: "lemon cake" gave pages 2 and 5 and selecting page 5 displayed pages 5-6; "creme brulee" gave pages 2 and 6; "chocolate" gave the "No page contains" message; opening another PDF emptied the field and the results, and the previous document was no longer searched; a PDF without text gave the scan message; in `Bowls-Foods-Booklet.pdf` "chicken" gave 5 pages; after a search a swipe still turned the page and the buttons still worked; closing the document emptied the results.
+
+Remaining problems:
+- When results are listed, the camera card moves down the sidebar and may be partly below the visible part of the window. The position of the search card is the student's decision.
+- Matches are not highlighted on the page itself, only listed in the sidebar.
+
+Student check:
+Pending. Open a cookbook, search for a recipe or an ingredient, select a result, search for something that is not there, then open another PDF.
+

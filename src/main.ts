@@ -1,5 +1,6 @@
 import './style.css';
 import { PdfDocumentManager, renderPageToCanvas } from './pdfReader';
+import { DocumentSearch, type SearchResult } from './pdfSearch';
 import {
   INITIAL_ZOOM,
   MAX_ZOOM,
@@ -117,6 +118,21 @@ app.innerHTML = `
           <p id="document-message" class="feature-note" role="alert">PDF files are processed locally in this browser.</p>
         </section>
 
+        <section class="sidebar-card search-card" aria-labelledby="search-title">
+          <div class="card-heading">
+            <div>
+              <p class="section-label">Search</p>
+              <h2 id="search-title">Find a recipe</h2>
+            </div>
+          </div>
+          <form id="search-form" class="search-form" role="search">
+            <input id="search-input" type="search" placeholder="Word or phrase" aria-label="Search the document" autocomplete="off" disabled />
+            <button id="search-button" class="secondary-button" type="submit" disabled>Search</button>
+          </form>
+          <p id="search-message" class="feature-note" role="status" aria-live="polite">Open a PDF to search its text.</p>
+          <ol id="search-results" class="search-results" hidden></ol>
+        </section>
+
         <section class="sidebar-card camera-card" aria-labelledby="camera-title">
           <div class="card-heading">
             <div>
@@ -172,6 +188,11 @@ const moveButtons = {
   down: document.querySelector<HTMLButtonElement>('#move-down'),
   right: document.querySelector<HTMLButtonElement>('#move-right'),
 };
+const searchForm = document.querySelector<HTMLFormElement>('#search-form');
+const searchInput = document.querySelector<HTMLInputElement>('#search-input');
+const searchButton = document.querySelector<HTMLButtonElement>('#search-button');
+const searchMessage = document.querySelector<HTMLParagraphElement>('#search-message');
+const searchResults = document.querySelector<HTMLOListElement>('#search-results');
 const cameraVideo = document.querySelector<HTMLVideoElement>('#camera-video');
 const cameraEmpty = document.querySelector<HTMLDivElement>('#camera-empty');
 const cameraToggle = document.querySelector<HTMLButtonElement>('#camera-toggle');
@@ -197,6 +218,9 @@ let reader: ReaderState = NO_DOCUMENT;
 let renderVersion = 0;
 let renderLoop: Promise<void> | null = null;
 let renderWanted = false;
+/** The text search of the open document. It is replaced with the document. */
+let documentSearch: DocumentSearch | null = null;
+let searchVersion = 0;
 let cameraStream: MediaStream | null = null;
 let handLandmarker: HandLandmarker | null = null;
 let handDetectionFrame: number | null = null;
@@ -402,6 +426,86 @@ function moveManually(horizontal: -1 | 0 | 1, vertical: -1 | 0 | 1): void {
   });
 }
 
+function showSearchResults(results: SearchResult[], message: string): void {
+  if (searchMessage) searchMessage.textContent = message;
+  if (!searchResults) return;
+
+  searchResults.replaceChildren(
+    ...results.map((result) => {
+      const page = document.createElement('span');
+      page.className = 'search-result-page';
+      page.textContent = `Page ${result.page}`;
+
+      const count = document.createElement('span');
+      count.className = 'search-result-count';
+      count.textContent = `${result.count} match${result.count === 1 ? '' : 'es'}`;
+
+      const match = document.createElement('mark');
+      match.textContent = result.snippet.match;
+      const text = document.createElement('span');
+      text.className = 'search-result-text';
+      text.append(result.snippet.before, match, result.snippet.after);
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'search-result';
+      button.append(page, count, text);
+      // A search result uses the same action as the page number field.
+      button.addEventListener('click', () => dispatch({ type: 'go-to-page', page: result.page }));
+
+      const item = document.createElement('li');
+      item.append(button);
+      return item;
+    }),
+  );
+  searchResults.hidden = results.length === 0;
+}
+
+/** Empties the search. Called whenever a document is opened or closed, so results never outlive their document. */
+function resetSearch(): void {
+  searchVersion += 1;
+  const current = documentManager.document;
+  documentSearch = current ? new DocumentSearch(current.pdf) : null;
+
+  if (searchInput) {
+    searchInput.value = '';
+    searchInput.disabled = !documentSearch;
+  }
+  if (searchButton) searchButton.disabled = !documentSearch;
+  showSearchResults([], documentSearch ? 'Search the text of this document.' : 'Open a PDF to search its text.');
+}
+
+async function runSearch(): Promise<void> {
+  const search = documentSearch;
+  if (!search) return;
+
+  const version = ++searchVersion;
+  const query = searchInput?.value.trim() ?? '';
+  if (!query) {
+    showSearchResults([], 'Enter a word or a phrase to search for.');
+    return;
+  }
+
+  showSearchResults([], 'Searching…');
+  try {
+    const results = await search.search(query);
+    const documentHasText = results.length > 0 || (await search.hasText());
+    // Ignore the answer if another search was started or the document changed meanwhile.
+    if (version !== searchVersion) return;
+
+    if (results.length > 0) {
+      const pages = results.length === 1 ? '1 page contains' : `${results.length} pages contain`;
+      showSearchResults(results, `${pages} “${query}”.`);
+    } else if (documentHasText) {
+      showSearchResults([], `No page contains “${query}”.`);
+    } else {
+      showSearchResults([], 'This document has no text to search. It may be a scan.');
+    }
+  } catch {
+    if (version === searchVersion) showSearchResults([], 'The text of this document could not be read.');
+  }
+}
+
 function setOpenDocumentInterface(fileName: string, totalPages: number): void {
   setDocumentState(fileName, true);
   if (documentTitle) documentTitle.textContent = fileName;
@@ -433,6 +537,7 @@ fileInput?.addEventListener('change', async () => {
     reader = openDocument(document.pdf.numPages);
     // A gesture started on the previous document must not act on the new one.
     gestureControl.reset();
+    resetSearch();
     setOpenDocumentInterface(file.name, document.pdf.numPages);
     await requestRender();
     bookShell?.scrollTo({ left: 0, top: 0 });
@@ -448,7 +553,13 @@ closeButton?.addEventListener('click', async () => {
   reader = NO_DOCUMENT;
   gestureControl.reset();
   await documentManager.close();
+  resetSearch();
   setClosedDocumentInterface();
+});
+
+searchForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  void runSearch();
 });
 
 previousButton?.addEventListener('click', () => dispatch({ type: 'previous-pages' }));
