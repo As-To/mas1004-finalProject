@@ -245,7 +245,10 @@ function getPageFitSpace(): { width: number; height: number } {
 
 function setDocumentState(message: string, isOpen: boolean): void {
   if (documentState) {
-    documentState.innerHTML = `<span class="state-dot"></span>${message}`;
+    // The message can be a file name: it is inserted as text, never as HTML.
+    const dot = document.createElement('span');
+    dot.className = 'state-dot';
+    documentState.replaceChildren(dot, message);
   }
   if (closeButton) closeButton.hidden = !isOpen;
   updateNavigationState();
