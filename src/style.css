@@ -156,7 +156,8 @@ h2 {
 .camera-preview #camera-empty { display: grid; place-items: center; gap: 0.5rem; }
 .debug-toggle { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.6rem; color: var(--muted); font-size: 0.7rem; }
 .camera-placeholder-icon { color: #fb923c; font-size: 2rem; }
-.gesture-debug-readout { margin: 0.6rem 0 0; padding: 0.55rem; color: #fed7aa; background: #1c1917; border-radius: 0.45rem; font: 0.66rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.gesture-debug-readout { margin: 0.6rem 0 0; padding: 0.55rem; color: #fed7aa; background: #1c1917; border-radius: 0.45rem; font: 0.66rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gesture-debug-readout[hidden], .gesture-debug-readout:empty { display: none; }
 .full-width { width: 100%; }
 .privacy-note { display: flex; gap: 0.6rem; padding: 0.85rem 1rem; color: var(--muted); background: transparent; box-shadow: none; }
 .privacy-note span { color: var(--orange); }

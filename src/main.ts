@@ -18,6 +18,8 @@ import {
   createHandLandmarker,
   drawHandDebug,
 } from './handDetection';
+import { GestureRecognizer } from './gestureRecognizer';
+import { formatGestureDebug, type RecognisedAction } from './gestureDebug';
 import type { HandLandmarker } from '@mediapipe/tasks-vision';
 
 const app = document.querySelector<HTMLDivElement>('#app');
@@ -129,8 +131,9 @@ app.innerHTML = `
           <div class="camera-actions">
             <button id="camera-toggle" class="secondary-button full-width" type="button">Enable camera</button>
 
-            <label class="debug-toggle"><input id="debug-toggle" type="checkbox" /> Show hand landmarks</label>
+            <label class="debug-toggle"><input id="debug-toggle" type="checkbox" /> Debug mode</label>
           </div>
+          <pre id="gesture-debug" class="gesture-debug-readout" hidden></pre>
         </section>
 
         <div class="privacy-note">
@@ -171,6 +174,7 @@ const cameraStatus = document.querySelector<HTMLSpanElement>('.camera-status');
 const cameraMessage = document.querySelector<HTMLParagraphElement>('#camera-message');
 const handDebugOverlay = document.querySelector<HTMLCanvasElement>('#hand-debug-overlay');
 const debugToggle = document.querySelector<HTMLInputElement>('#debug-toggle');
+const gestureDebug = document.querySelector<HTMLPreElement>('#gesture-debug');
 const book = document.querySelector<HTMLDivElement>('#book');
 const bookShell = document.querySelector<HTMLDivElement>('.book-shell');
 const emptyState = document.querySelector<HTMLDivElement>('#book-empty-state');
@@ -187,6 +191,8 @@ let cameraStream: MediaStream | null = null;
 let handLandmarker: HandLandmarker | null = null;
 let handDetectionFrame: number | null = null;
 let handDetectionSession = 0;
+const gestureRecognizer = new GestureRecognizer();
+let lastGestureAction: RecognisedAction | null = null;
 
 function getPageFitSpace(): { width: number; height: number } {
   if (!bookShell) return { width: 100, height: 100 };
@@ -417,7 +423,10 @@ function stopHandDetection(): void {
   }
   handLandmarker?.close();
   handLandmarker = null;
+  gestureRecognizer.reset();
+  lastGestureAction = null;
   if (handDebugOverlay) clearHandDebug(handDebugOverlay);
+  if (gestureDebug) gestureDebug.textContent = '';
 }
 
 async function startHandDetection(): Promise<void> {
@@ -443,9 +452,17 @@ async function startHandDetection(): Promise<void> {
 
       if (cameraVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && cameraVideo.currentTime !== lastVideoTime) {
         lastVideoTime = cameraVideo.currentTime;
-        const result = handLandmarker.detectForVideo(cameraVideo, performance.now());
+        const now = performance.now();
+        const result = handLandmarker.detectForVideo(cameraVideo, now);
+        const aspectRatio = cameraVideo.videoHeight > 0 ? cameraVideo.videoWidth / cameraVideo.videoHeight : undefined;
+        const gestures = gestureRecognizer.update(result.landmarks[0] ?? null, now, aspectRatio);
+        for (const action of gestures.actions) {
+          lastGestureAction = { action, timeMs: now };
+        }
+
         if (debugToggle?.checked && handDebugOverlay) {
           drawHandDebug(handDebugOverlay, result, cameraVideo.videoWidth, cameraVideo.videoHeight);
+          if (gestureDebug) gestureDebug.textContent = formatGestureDebug(gestures.debug, lastGestureAction, now);
         } else if (handDebugOverlay) {
           clearHandDebug(handDebugOverlay);
         }
@@ -506,6 +523,7 @@ cameraToggle?.addEventListener('click', () => {
 
 debugToggle?.addEventListener('change', () => {
   if (handDebugOverlay) handDebugOverlay.hidden = !debugToggle.checked;
+  if (gestureDebug) gestureDebug.hidden = !debugToggle.checked;
   if (!debugToggle.checked && handDebugOverlay) clearHandDebug(handDebugOverlay);
 });
 

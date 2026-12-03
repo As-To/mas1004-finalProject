@@ -319,3 +319,28 @@ Pending student visual check with an opened PDF.
 
 Decision:
 Pending student confirmation.
+
+## 2026-12-03 — Step 7: recognise page-turning swipes
+
+Implemented:
+- `src/handPosture.ts` reads one frame of landmarks: hand size, palm centre, and whether each finger is extended, folded or unclear. An open palm is four extended fingers, whatever the thumb does. It works for either hand and does not depend on the hand pointing up.
+- `src/gestureRecognizer.ts` follows the open palm over time. The palm must first be held still (200 ms), then travel at least 1.2 hand sizes sideways within 600 ms. Distances are measured in hand sizes, so they do not depend on the distance to the camera.
+- A swipe to the student's left gives `next-pages`, a swipe to the right gives `previous-pages`. The camera image is not mirrored, so the direction is the one seen in the mirrored preview.
+- One swipe gives one action. After it, the open palm has to disappear (hand lowered, closed or out of view) and a 700 ms cooldown has to pass before another swipe is accepted. Moving the open hand back does nothing.
+- Rejected: movements that are too short, too slow, vertical or diagonal, a hand that is already moving when it appears, a closed or half-closed hand, a one-frame jump of the detected hand. Losing the hand cancels the swipe.
+- All thresholds are in `src/gestureConfig.ts`.
+- Debug mode (the "Debug mode" checkbox, off by default) now also shows the posture, the finger states, what the recogniser is waiting for and the last recognised action. The gestures are not connected to the PDF reader.
+
+Checks:
+- `npm test`: 7 test files, 55 tests passed. The gesture tests use simulated landmark sequences, plus landmarks that MediaPipe detected on 11 real photographs of hands (open hands, fist, pointing, V sign, thumb up, pinches).
+- `npm run build` passed.
+- Run by the agent in headless Chrome, with the webcam replaced by a real photograph of an open hand moved across a canvas: the model loaded, the open palm was detected, sliding it gave `next-pages`, sliding it back with the palm open gave nothing, and after the hand left and came back the opposite slide gave `previous-pages`. A photograph of a fist moved the same way gave nothing.
+
+Remaining problems:
+- None of this has been tried with a real hand in front of a real webcam. A photograph sliding across the image has no motion blur and no natural hand movement.
+- The thresholds are starting values. They have not been checked while cooking.
+- Node.js was not installed on the computer used for this step. Node.js 26.14.0 was installed to run the tests.
+
+Student check:
+Pending. Enable the camera, tick "Debug mode", and try both swipes with each hand: raise an open palm, hold it still for a moment, then swipe.
+
