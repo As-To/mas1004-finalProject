@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      Privacy: the browser only lets this page connect to itself and to the
+      address that serves the MediaPipe runtime. Nothing can be uploaded
+      anywhere else. This also blocks the usage statistics that the MediaPipe
+      library would otherwise send to Google.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="connect-src 'self' https://cdn.jsdelivr.net blob: data:"
+    />
     <title>Hands-Free Digital Cookbook</title>
   </head>
   <body>
