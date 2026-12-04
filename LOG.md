@@ -499,5 +499,5 @@ Done:
 
 Not done:
 - This log does not yet contain the student's observations and decisions (Steps 12 and 13).
-- The push to GitHub. The account used for this work can only read `As-To/mas1004-finalProject`, so pushing there is not possible from here.
+- The final version is not on the main branch of `As-To/mas1004-finalProject`. The account used for this work can only read that repository. On 2026-12-04 the branch `jdasam/fable-one-shot` was pushed to the fork `jdasam/mas1004-finalProject` and proposed as pull request 2: https://github.com/As-To/mas1004-finalProject/pull/2
 
