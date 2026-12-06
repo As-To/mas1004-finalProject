@@ -345,3 +345,184 @@ Pending student check: open the lab page, enable the camera, record takes, train
 
 Decision:
 Pending student check.
+## 2026-12-03 — Step 7: recognise page-turning swipes
+
+Implemented:
+- `src/handPosture.ts` reads one frame of landmarks: hand size, palm centre, and whether each finger is extended, folded or unclear. An open palm is four extended fingers, whatever the thumb does. It works for either hand and does not depend on the hand pointing up.
+- `src/gestureRecognizer.ts` follows the open palm over time. The palm must first be held still (200 ms), then travel at least 1.2 hand sizes sideways within 600 ms. Distances are measured in hand sizes, so they do not depend on the distance to the camera.
+- A swipe to the student's left gives `next-pages`, a swipe to the right gives `previous-pages`. The camera image is not mirrored, so the direction is the one seen in the mirrored preview.
+- One swipe gives one action. After it, the open palm has to disappear (hand lowered, closed or out of view) and a 700 ms cooldown has to pass before another swipe is accepted. Moving the open hand back does nothing.
+- Rejected: movements that are too short, too slow, vertical or diagonal, a hand that is already moving when it appears, a closed or half-closed hand, a one-frame jump of the detected hand. Losing the hand cancels the swipe.
+- All thresholds are in `src/gestureConfig.ts`.
+- Debug mode (the "Debug mode" checkbox, off by default) now also shows the posture, the finger states, what the recogniser is waiting for and the last recognised action. The gestures are not connected to the PDF reader.
+
+Checks:
+- `npm test`: 7 test files, 55 tests passed. The gesture tests use simulated landmark sequences, plus landmarks that MediaPipe detected on 11 real photographs of hands (open hands, fist, pointing, V sign, thumb up, pinches).
+- `npm run build` passed.
+- Run by the agent in headless Chrome, with the webcam replaced by a real photograph of an open hand moved across a canvas: the model loaded, the open palm was detected, sliding it gave `next-pages`, sliding it back with the palm open gave nothing, and after the hand left and came back the opposite slide gave `previous-pages`. A photograph of a fist moved the same way gave nothing.
+
+Remaining problems:
+- None of this has been tried with a real hand in front of a real webcam. A photograph sliding across the image has no motion blur and no natural hand movement.
+- The thresholds are starting values. They have not been checked while cooking.
+- Node.js was not installed on the computer used for this step. Node.js 26.14.0 was installed to run the tests.
+
+Student check:
+Pending. Enable the camera, tick "Debug mode", and try both swipes with each hand: raise an open palm, hold it still for a moment, then swipe.
+
+## 2026-12-03 — Step 8: recognise zoom, movement and reset gestures
+
+Implemented:
+- Three more postures in `src/handPosture.ts`. Pointing: index extended, the other three fingers folded, thumb tucked in. V sign: index and middle extended, ring and little fingers folded. Zoom posture: the other three fingers folded, with thumb and index either touching or both stretched out. Pointing and the zoom posture differ only by the thumb. A thumb halfway between the two is not recognised as either.
+- Zoom: the zoom posture must first be held with the fingers not moving (250 ms). Then each change of the thumb-to-index distance gives one `zoom-in` or `zoom-out` step (0.25 hand sizes for the first step, 0.15 for each further one). The distance is divided by the hand size, so moving the hand towards the camera does not zoom. One gesture zooms in one direction only: relaxing the fingers afterwards does not undo the zoom. The other direction is accepted once the posture has been released.
+- Movement: after the pointing posture has been held for 150 ms, the movement of the palm gives `move` actions. Moving the hand to the student's right shows what is further right, moving it down shows what is further down (the same directions as the manual buttons). Small trembling is ignored and the movement stops when the posture is lost.
+- Reset: a V sign held for 600 ms gives one `reset-zoom`. It cannot repeat until the V sign has been released.
+- The page-turning swipes are unchanged.
+- Debug mode also shows the thumb state, the thumb-to-index distance and the new actions. The gestures are still not connected to the PDF reader.
+
+Checks:
+- `npm test`: 7 test files, 111 tests passed. `npm run build` passed.
+- Each protection was switched off in turn (steady start, single direction, two-frame confirmation, one reset per hold, dead zone, jump filter, pointing delay) and each time at least one test failed, so the tests do depend on them.
+- Run by the agent in headless Chrome with real photographs as the camera image: a pointing hand moved left and down gave `move` actions in the matching directions, a V sign gave nothing after 0.45 s and exactly one `reset-zoom` over 3 s, a fist gave nothing, and an open palm still gave `next-pages`.
+
+Remaining problems:
+- The zoom gesture has only been checked with simulated landmarks. I found no usable real footage of a thumb and index finger moving apart, so the first real check of zooming is the student's.
+- The zoom posture needs the middle, ring and little fingers folded. A pinch made with those fingers extended (an "OK" sign) is not accepted, because opening it would end in an open palm.
+- Touching fingertips hidden in front of the palm look like a fist in the image and are not accepted. The pinch has to be visible beside the palm.
+- A real photograph of a hand gripping an object, thumb on a curled index finger, was first read as the zoom posture. The rule was tightened so that it is not. Holding a utensil may still come close to this posture.
+- Nothing has been tried with a real hand in front of a real webcam.
+
+Student check:
+Pending. With "Debug mode" on, try each gesture with both hands: thumb and index apart and together (other fingers folded, hold still first), raised index finger moving, V sign held, and the swipes again.
+
+## 2026-12-03 — Step 9: connect the gestures to the PDF reader
+
+Implemented:
+- `src/reader.ts` holds the reader state (pages, current pair, zoom) and the reader actions: `next-pages`, `previous-pages`, `go-to-page`, `zoom-in`, `zoom-out`, `reset-zoom` and `move`. The page-pair and zoom helpers moved there from `src/pdfReader.ts`, which now only loads and draws PDFs.
+- Every manual control and every gesture now goes through one `dispatch` function in `src/main.ts`, so they use exactly the same actions.
+- `src/gestureControl.ts` decides which recognised gestures may act: none without an open PDF, and `move` and `reset-zoom` only when the document is zoomed in. Debug mode shows when an action was ignored and why.
+- Gestures in progress are cancelled when the hand is lost, when the camera is disabled, and when the document is closed or replaced.
+- Page renders are now queued. PDF.js cannot draw twice on the same canvas at once, and several zoom steps in a second would have collided.
+- The movement buttons still move by 180 pixels per click. Movement stays inside the zoomed document.
+- If the hand model cannot be loaded, the camera status now reads "Hand model failed" instead of staying on "On".
+
+Checks:
+- `npm test`: 9 test files, 151 tests passed, including integration tests that send simulated hand movements through recognition and into the reader state. `npm run build` passed.
+- Run by the agent in headless Chrome on `Bowls-Foods-Booklet.pdf` (11 pages), 35 checks, all passed. Manual: next, previous, go to page, invalid page number, six quick zoom clicks, movement and its limits, reset. Gestures, with real photographs as the camera image: a swipe turned to the next pair and another back; pointing and a V sign did nothing at 100% and were reported as ignored; at 200% pointing moved the view right and down and could not push it past the corner; a held V sign restored 100%. With the camera disabled a swipe did nothing. With no document a swipe was recognised and ignored. An invalid file gave the error message and the application kept working.
+
+Remaining problems:
+- The zoom gesture reached the reader only in the simulated tests, not with real images (see Step 8).
+- After any zoom change the view goes back to the top left corner of the pages. This was already the behaviour of the zoom buttons, so gestures inherit it.
+- Nothing has been tried with a real hand in front of a real webcam.
+
+Student check:
+Pending. Open a PDF, enable the camera and try every gesture, then check that the buttons still work while the camera is on and that nothing happens when it is off.
+
+## 2026-12-03 — Step 10: review of the protections against accidental gestures
+
+Review:
+The recognition logic was read again with ordinary kitchen movements in mind. What was already in place: every gesture needs a stable starting posture (palm held still, fingers steady, pointing or V sign held), enough movement, and no gesture is recognised from a single frame. A page turn needs the open palm to disappear and a cooldown before the next one. Losing the hand cancels the gesture in progress. Nothing reaches the reader without an open PDF.
+
+Three gaps were found and closed:
+- An open hand in any direction could start a swipe, for example a hand reaching in sideways, pausing, then pulling back. The open hand must now be raised, fingers up within 60 degrees, while it is held still. It may lean over once the swipe has started.
+- When two hands are visible, the detection can jump from one to the other, which looked like a very fast movement. A hand "moving" faster than 30 hand sizes per second now cancels the gesture in progress.
+- If no video frame arrives for more than 400 ms (browser tab in the background, computer busy), the gesture in progress is cancelled instead of continuing from old positions.
+
+All three values are in `src/gestureConfig.ts` (`swipe.maxTiltDegrees`, `general.maxHandSpeed`, `general.maxFrameGapMs`).
+
+Checks:
+- `npm test`: 10 test files, 167 tests passed. `npm run build` passed. The new file `src/accidentalGestures.test.ts` simulates stirring, reaching across and taking something, an open hand resting sideways or fingers down, waving, opening and closing the hand, postures that only pass by, a hand held still, detection jumping between two hands, flickering detection, missing frames and a hand too far away. None of them sends an action to the reader, and an intentional swipe still works afterwards.
+- Switching each of the three new protections off made at least one test fail.
+- Run by the agent in headless Chrome with real photographs: a real open hand with the fingers down, held then slid sideways, did not turn the page (debug status: "raise the open hand, fingers up"); a fist moved in circles, an open hand crossing the view without stopping, and an open hand jumping between two places did not turn the page; an intentional swipe afterwards did.
+- Across four camera off/on cycles the hand detection restarted each time (first detection about 0.3 s after enabling) and ran at 29 to 47 detections per second on this computer, which was busy with other work at the time.
+
+Remaining problems:
+- These are simulations and still photographs. They do not show what happens with real hands while cooking. That is Step 10's manual check and Step 12, which only the student can do.
+- A raised open hand that pauses and then moves sideways is a swipe, whether it was meant or not. So is thumb and index finger held steady and then moved apart with the other fingers folded.
+- When the computer is very busy and frames arrive late, gestures are cancelled rather than recognised. On a slow computer this may make gestures harder to perform.
+
+Student check:
+Pending. Open a PDF, enable the camera and move your hands as you would while cooking: hold a spoon, mix, pick something up, reach past the computer. Then try the intentional gestures again.
+
+## 2026-12-03 — Step 11: search inside the document
+
+Implemented:
+- `src/pdfSearch.ts` reads the text of each page with PDF.js the first time a search is made, and keeps it in memory until the document is closed. There is no OCR and no AI: only the text that the PDF contains.
+- The search ignores upper and lower case and accents ("creme brulee" finds "Crème brûlée"), and finds a phrase that continues on the next line.
+- A new "Search" card in the sidebar, between the document card and the camera card: a field, a button, a message and the list of matching pages. Each result shows the page number, the number of matches and the text around the first match. Selecting a result sends the same `go-to-page` action as the page number field.
+- Messages: how many pages contain the text, "No page contains …" when nothing is found, and "This document has no text to search. It may be a scan." for a document made only of images.
+- The search field and the results are emptied whenever a document is opened or closed. An answer that arrives after the document changed is ignored.
+- `src/testing/testPdf.ts` writes small PDF files with known text for the tests, so no outside document is needed.
+
+Checks:
+- `npm test`: 11 test files, 186 tests passed. `npm run build` passed. The search tests include real PDF files (a 6-page cookbook, a 3-page document, a document without text) opened with PDF.js, and cover opening, searching, going to a result and replacing the document.
+- Run by the agent in headless Chrome, 30 checks, all passed: "lemon cake" gave pages 2 and 5 and selecting page 5 displayed pages 5-6; "creme brulee" gave pages 2 and 6; "chocolate" gave the "No page contains" message; opening another PDF emptied the field and the results, and the previous document was no longer searched; a PDF without text gave the scan message; in `Bowls-Foods-Booklet.pdf` "chicken" gave 5 pages; after a search a swipe still turned the page and the buttons still worked; closing the document emptied the results.
+
+Remaining problems:
+- When results are listed, the camera card moves down the sidebar and may be partly below the visible part of the window. The position of the search card is the student's decision.
+- Matches are not highlighted on the page itself, only listed in the sidebar.
+
+Student check:
+Pending. Open a cookbook, search for a recipe or an ingredient, select a result, search for something that is not there, then open another PDF.
+
+## 2026-12-03 — Steps 12 and 13: not done
+
+Step 12 (using the application while cooking) and Step 13 (one change at a time, chosen from what was observed) are the student's. They have not been done. There are no cooking observations in this log yet, and none of the gesture thresholds has been adjusted from real use.
+
+## 2026-12-03 — Step 14: final check
+
+Review against README.md:
+
+| Requirement | Status |
+| --- | --- |
+| Open a local PDF with an import button, one document at a time, close or replace it | Met in the automated tests and the browser checks. |
+| Nothing kept after the application is closed | Met: the source uses no storage (guarded by a test). |
+| Two pages side by side, next and previous pair, go to a page | Met in the automated tests and the browser checks. |
+| Zoom in, zoom out, move around when zoomed, reset the zoom | Met in the automated tests and the browser checks. |
+| Search for a word and go to the page | Met in the automated tests and the browser checks. |
+| All of this with manual controls, without the webcam | Met. |
+| Six gestures, with either hand | Recognition logic met in the tests with simulated hands. Swipe, pointing and V sign also worked in the browser with photographs of real hands. Zoom was only checked with simulated hands. Not checked with a real webcam. |
+| Enable and disable gesture control manually | Met in the browser checks. |
+| No visual or audio feedback for gestures in normal use | Met: debug mode is off by default and shows nothing until it is ticked. |
+| Natural movements are not commands; one swipe turns one pair | Protections are in place and tested with simulated movements. Whether they are enough while cooking is not known. |
+| MediaPipe Hand Landmarker, 21 landmarks, no training | Met. |
+| PDF and webcam images processed locally, not uploaded | Met, after a correction (see below). |
+| Large reading area, right sidebar with preview, status, camera controls and import button, accessible manual controls | Present. Whether the student is happy with it, including the new search card, is the student's to say. |
+| Observations and decisions from real use kept in LOG.md | Not done yet: Steps 12 and 13. |
+
+Found and corrected during this review:
+- The MediaPipe library (`@mediapipe/tasks-vision` 1.2.3) sends usage statistics to Google while hand detection runs. With the camera on for 100 seconds, the browser made two POST requests to `https://odml.pa.googleapis.com/v1/log`. One captured request held 190 bytes: the library version and a few counters and timings, no image, no landmarks, no document data and no cookies. The library's README says that it sends "metrics about the performance and utilization of the APIs" and gives no option to turn this off. A Content Security Policy in `index.html` now lets the page connect only to itself and to `cdn.jsdelivr.net`. After this change, in the same 100-second session on the production build, the browser reported the request as blocked, no request carrying data left the computer, and a swipe still turned the page afterwards. The browser console shows a "refused to connect" message when this happens.
+- The number beside the page field stayed on a dash instead of the total number of pages, and a last page shown alone was labelled "Pages 5-5 of 5". Both corrected.
+- A file name containing HTML was inserted into the page as markup. It is now inserted as text.
+- Removed code that wrote camera messages to a paragraph that no longer exists in the interface.
+
+Checks:
+- `npm test`: 12 test files, 193 tests passed. `npm run build` passed.
+- Production build served with `npm run preview` and driven in headless Chrome: 34 of 35 checks passed. The 35th was the check that the console stays empty; it now contains the expected message about the blocked statistics request.
+- Network requests during a full session (open a PDF, search, camera on for 75 seconds, a swipe, camera off): only two downloads from `cdn.jsdelivr.net` (the MediaPipe runtime) left the computer.
+- Clean copy: a fresh clone of the repository, `npm ci` (42 packages), `npm test` (193 passed) and `npm run build` all succeeded.
+- Debug mode is off by default.
+- All four dependencies are used: `pdfjs-dist`, `@mediapipe/tasks-vision`, `typescript`, `vite`, plus `vitest` for the tests.
+
+Not met or not checked:
+- No check has been made with a real webcam: every manual check of Steps 7 to 11 and of this step is still pending.
+- Steps 12 and 13 have not been done.
+- `getCameraErrorMessage` in `src/camera.ts` is no longer used by the interface. It is kept, with its test, in case the explanation of camera errors is wanted back: at the moment a camera that cannot start only shows "Error".
+
+Remaining limitations are listed in README.md under "Known limitations".
+
+For the student to decide:
+- `Bowls-Foods-Booklet.pdf` is a published booklet and the GitHub repository is public. Whether it may be shared there has not been checked.
+- The search card sits between the document card and the camera card. With results listed, the camera preview moves down.
+- A swipe now needs the open hand raised, fingers up, while it is held still.
+
+## 2026-12-03 — Step 15: final version
+
+Done:
+- README.md has installation and usage instructions, how to perform each gesture, a privacy section, the organisation of the code and the known limitations. The sections describing what the application should do were not changed.
+- The repository contains the source, the tests, the lock file and the hand model. `.gitignore` excludes `node_modules`, `dist`, PDFs and media files. No webcam recording or personal document was added.
+- All tests were run again (see Step 14).
+
+Not done:
+- This log does not yet contain the student's observations and decisions (Steps 12 and 13).
+- The final version is not on the main branch of `As-To/mas1004-finalProject`. The account used for this work can only read that repository. On 2026-12-04 the branch `jdasam/fable-one-shot` was pushed to the fork `jdasam/mas1004-finalProject` and proposed as pull request 2: https://github.com/As-To/mas1004-finalProject/pull/2
+
