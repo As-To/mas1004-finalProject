@@ -217,3 +217,152 @@ Preview the production build:
 ```bash
 npm run preview
 ```
+
+## Installation
+
+You need:
+
+- Node.js 22.13 or later. The project was last checked with
+  Node.js 26.14.
+- A recent desktop browser. The automated browser checks were
+  run in Google Chrome.
+- A webcam, for the gestures only.
+
+```bash
+git clone https://github.com/As-To/mas1004-finalProject.git
+cd mas1004-finalProject
+npm ci
+npm run dev
+```
+
+Open the address shown in the terminal, usually
+`http://localhost:5173/`. Browsers only give access to the webcam
+on `localhost` or over HTTPS.
+
+The first time the camera is enabled, the browser downloads the
+MediaPipe runtime from `cdn.jsdelivr.net`, so an internet
+connection is needed at that moment. The hand model itself is
+in the repository (`public/models/hand_landmarker.task`).
+
+## Using the application
+
+1. Click **Import PDF** and choose a PDF on the computer.
+   **Close document** closes it. Importing another PDF replaces it.
+2. Read with the controls under the pages: previous and next
+   pair of pages, page number, zoom out, zoom in, **Reset view**,
+   and four arrows to move around the document when it is
+   zoomed in.
+3. To find a recipe, type a word or a phrase in **Search** and
+   press Enter. The pages that contain it are listed. Click a
+   result to display that page.
+4. Click **Enable camera** and allow access to the webcam.
+   Gesture control stays on until **Disable camera** is clicked.
+   The buttons keep working while it is on.
+
+## How to perform the gestures
+
+Keep one hand in view of the webcam. Every gesture starts with
+a short pause in its posture, so that ordinary movements are
+not taken for commands.
+
+| Action | How to do it |
+| --- | --- |
+| Next pair of pages | Raise an open hand, fingers up. Hold it still for a moment, then swipe to your left. |
+| Previous pair of pages | The same, swiping to your right. |
+| Zoom in | Fold the middle, ring and little fingers. Bring the thumb and index fingertips together, hold still for a moment, then move them apart. |
+| Zoom out | The same posture, starting with thumb and index finger apart, then bringing them together. |
+| Move around the document | Raise the index finger alone, thumb folded in, then move the hand. The view follows the hand. Only when zoomed in. |
+| Reset zoom | Hold a V sign for a little over half a second. Only when zoomed in. |
+
+A few things to know:
+
+- After a swipe, lower or close the hand before the next one.
+  Moving the open hand back does nothing.
+- One zoom gesture goes in one direction. The further the
+  fingers move, the more it zooms. Open or lower the hand
+  before zooming the other way.
+- For the zoom, the fingertips must be visible beside the palm.
+  Fingertips hidden in front of the palm look like a fist.
+- Gestures do nothing when no PDF is open or when the camera
+  is disabled.
+
+### When a gesture does not work
+
+Tick **Debug mode** under the camera preview. It draws the hand
+landmarks on the preview and shows the detected posture, the
+state of each finger, what the application is waiting for, and
+the last recognised action. If an action was recognised but not
+applied, it says why. Debug mode is off by default.
+
+### Adjusting the gestures
+
+All thresholds and timings are in `src/gestureConfig.ts`, with a
+comment for each. They are starting values.
+
+## Privacy
+
+- The PDF is read by the browser and is never uploaded. Nothing
+  is kept after the page is closed: no cookies and no browser
+  storage.
+- The webcam images are analysed in the browser by the MediaPipe
+  Hand Landmarker model. They are not recorded and not sent
+  anywhere. Sound is never requested.
+- The page is only allowed to connect to itself and to
+  `cdn.jsdelivr.net`, where the MediaPipe runtime is downloaded.
+  This is a rule in `index.html` that the browser enforces.
+- The MediaPipe library tries to send usage statistics to Google
+  about once a minute (counters and timings, no images). The
+  rule above blocks it. The browser console then shows a
+  "refused to connect" message, which is expected.
+
+## How the code is organised
+
+| File | Role |
+| --- | --- |
+| `src/main.ts`, `src/style.css` | The interface. |
+| `src/pdfReader.ts` | Loading and drawing PDF pages with PDF.js. |
+| `src/pdfSearch.ts` | Text search in the open document. |
+| `src/reader.ts` | Reader state and reader actions, shared by the buttons and the gestures. |
+| `src/camera.ts`, `src/handDetection.ts` | Webcam and MediaPipe Hand Landmarker. |
+| `src/handPosture.ts` | Reading one frame of landmarks: finger states and posture. |
+| `src/gestureRecognizer.ts` | Recognising gestures from postures and movement over time. |
+| `src/gestureConfig.ts` | Gesture thresholds and timings. |
+| `src/gestureControl.ts` | Deciding which recognised gestures may act on the reader. |
+| `src/gestureDebug.ts` | The text shown in debug mode. |
+| `src/testing/` | Simulated hands, real hand landmarks and small PDFs used by the tests. |
+
+## Tests
+
+`npm test` runs the automated tests. They cover page navigation,
+zoom and movement limits, search, replacing a document, gesture
+recognition from simulated landmark sequences, protection
+against repeated or accidental actions, and the link between
+gestures and reader actions.
+
+The gesture tests use a simulated hand and landmarks detected on
+photographs of real hands. They check the recognition logic.
+They do not show that a webcam recognises a real gesture, or
+what happens while cooking.
+
+## Known limitations
+
+- The gesture thresholds are starting values. They have not
+  been adjusted from real use while cooking. See `LOG.md` for
+  what has and has not been checked.
+- One hand at a time. If two hands are visible, gestures in
+  progress may be cancelled.
+- The zoom posture needs the middle, ring and little fingers
+  folded. A pinch with those fingers extended is not accepted.
+- A raised open hand that pauses and then moves sideways turns
+  the page, whether it was meant or not. There is no activation
+  gesture.
+- After a zoom change, the view goes back to the top left
+  corner of the pages.
+- Search only finds text that the PDF contains. Scanned pages
+  are not searchable, and matches are not highlighted on the
+  page.
+- When the camera cannot start, the status shows "Error"
+  without explaining the reason.
+- The first use of the camera needs an internet connection.
+- Desktop and laptop browsers only.
+

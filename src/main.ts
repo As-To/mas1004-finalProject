@@ -1,23 +1,32 @@
 import './style.css';
+import { PdfDocumentManager, renderPageToCanvas } from './pdfReader';
+import { DocumentSearch, type SearchResult } from './pdfSearch';
 import {
-  PdfDocumentManager,
   INITIAL_ZOOM,
   MAX_ZOOM,
   MIN_ZOOM,
-  ZOOM_STEP,
-  clampZoom,
-  getNextPairStart,
+  NO_DOCUMENT,
+  applyReaderAction,
+  clampScroll,
+  describeDisplayedPages,
+  getLastPairStart,
   getPagePair,
-  getPairStartForPage,
-  getPreviousPairStart,
-  renderPageToCanvas,
-} from './pdfReader';
-import { getCameraErrorMessage, stopCameraStream } from './camera';
+  hasDocument,
+  isValidPageNumber,
+  isZoomedIn,
+  openDocument,
+  type ReaderAction,
+  type ReaderMovement,
+  type ReaderState,
+} from './reader';
+import { stopCameraStream } from './camera';
 import {
   clearHandDebug,
   createHandLandmarker,
   drawHandDebug,
 } from './handDetection';
+import { GestureControl } from './gestureControl';
+import { formatGestureDebug, type RecognisedAction } from './gestureDebug';
 import type { HandLandmarker } from '@mediapipe/tasks-vision';
 
 const app = document.querySelector<HTMLDivElement>('#app');
@@ -71,7 +80,7 @@ app.innerHTML = `
           <label class="page-jump">
             <span>Page</span>
             <input id="page-input" type="number" value="1" min="1" disabled aria-label="Current page" />
-            <span>of &mdash;</span>
+            <span id="page-total">of &mdash;</span>
           </label>
           <button id="next-pages" class="icon-button" type="button" disabled aria-label="Next pages">&rarr;</button>
           <span class="control-divider" aria-hidden="true"></span>
@@ -110,6 +119,21 @@ app.innerHTML = `
           <p id="document-message" class="feature-note" role="alert">PDF files are processed locally in this browser.</p>
         </section>
 
+        <section class="sidebar-card search-card" aria-labelledby="search-title">
+          <div class="card-heading">
+            <div>
+              <p class="section-label">Search</p>
+              <h2 id="search-title">Find a recipe</h2>
+            </div>
+          </div>
+          <form id="search-form" class="search-form" role="search">
+            <input id="search-input" type="search" placeholder="Word or phrase" aria-label="Search the document" autocomplete="off" disabled />
+            <button id="search-button" class="secondary-button" type="submit" disabled>Search</button>
+          </form>
+          <p id="search-message" class="feature-note" role="status" aria-live="polite">Open a PDF to search its text.</p>
+          <ol id="search-results" class="search-results" hidden></ol>
+        </section>
+
         <section class="sidebar-card camera-card" aria-labelledby="camera-title">
           <div class="card-heading">
             <div>
@@ -129,8 +153,9 @@ app.innerHTML = `
           <div class="camera-actions">
             <button id="camera-toggle" class="secondary-button full-width" type="button">Enable camera</button>
 
-            <label class="debug-toggle"><input id="debug-toggle" type="checkbox" /> Show hand landmarks</label>
+            <label class="debug-toggle"><input id="debug-toggle" type="checkbox" /> Debug mode</label>
           </div>
+          <pre id="gesture-debug" class="gesture-debug-readout" hidden></pre>
         </section>
 
         <div class="privacy-note">
@@ -152,6 +177,7 @@ const documentDescription = document.querySelector<HTMLParagraphElement>('#docum
 const documentMessage = document.querySelector<HTMLParagraphElement>('#document-message');
 const pageCount = document.querySelector<HTMLSpanElement>('#page-count');
 const pageInput = document.querySelector<HTMLInputElement>('#page-input');
+const pageTotal = document.querySelector<HTMLSpanElement>('#page-total');
 const previousButton = document.querySelector<HTMLButtonElement>('#previous-pages');
 const nextButton = document.querySelector<HTMLButtonElement>('#next-pages');
 const zoomOutButton = document.querySelector<HTMLButtonElement>('#zoom-out');
@@ -164,13 +190,18 @@ const moveButtons = {
   down: document.querySelector<HTMLButtonElement>('#move-down'),
   right: document.querySelector<HTMLButtonElement>('#move-right'),
 };
+const searchForm = document.querySelector<HTMLFormElement>('#search-form');
+const searchInput = document.querySelector<HTMLInputElement>('#search-input');
+const searchButton = document.querySelector<HTMLButtonElement>('#search-button');
+const searchMessage = document.querySelector<HTMLParagraphElement>('#search-message');
+const searchResults = document.querySelector<HTMLOListElement>('#search-results');
 const cameraVideo = document.querySelector<HTMLVideoElement>('#camera-video');
 const cameraEmpty = document.querySelector<HTMLDivElement>('#camera-empty');
 const cameraToggle = document.querySelector<HTMLButtonElement>('#camera-toggle');
 const cameraStatus = document.querySelector<HTMLSpanElement>('.camera-status');
-const cameraMessage = document.querySelector<HTMLParagraphElement>('#camera-message');
 const handDebugOverlay = document.querySelector<HTMLCanvasElement>('#hand-debug-overlay');
 const debugToggle = document.querySelector<HTMLInputElement>('#debug-toggle');
+const gestureDebug = document.querySelector<HTMLPreElement>('#gesture-debug');
 const book = document.querySelector<HTMLDivElement>('#book');
 const bookShell = document.querySelector<HTMLDivElement>('.book-shell');
 const emptyState = document.querySelector<HTMLDivElement>('#book-empty-state');
@@ -180,13 +211,27 @@ const pageCanvases = [
   document.querySelector<HTMLCanvasElement>('#page-canvas-two'),
 ];
 
-let currentPage = 1;
+/** How far one click on a movement button moves the zoomed document, in pixels. */
+const MANUAL_MOVE_PIXELS = 180;
+
+/** The reader state. It only changes through `dispatch`, or when a document is opened or closed. */
+let reader: ReaderState = NO_DOCUMENT;
 let renderVersion = 0;
-let zoomLevel = INITIAL_ZOOM;
+let renderLoop: Promise<void> | null = null;
+let renderWanted = false;
+/** The text search of the open document. It is replaced with the document. */
+let documentSearch: DocumentSearch | null = null;
+let searchVersion = 0;
 let cameraStream: MediaStream | null = null;
 let handLandmarker: HandLandmarker | null = null;
 let handDetectionFrame: number | null = null;
 let handDetectionSession = 0;
+/** Gestures send their actions through the same `dispatch` as the manual controls. */
+const gestureControl = new GestureControl(
+  () => reader,
+  (action) => dispatch(action, 'gesture'),
+);
+let lastGestureAction: RecognisedAction | null = null;
 
 function getPageFitSpace(): { width: number; height: number } {
   if (!bookShell) return { width: 100, height: 100 };
@@ -199,41 +244,37 @@ function getPageFitSpace(): { width: number; height: number } {
 
 function setDocumentState(message: string, isOpen: boolean): void {
   if (documentState) {
-    documentState.innerHTML = `<span class="state-dot"></span>${message}`;
+    // The message can be a file name: it is inserted as text, never as HTML.
+    const dot = document.createElement('span');
+    dot.className = 'state-dot';
+    documentState.replaceChildren(dot, message);
   }
   if (closeButton) closeButton.hidden = !isOpen;
   updateNavigationState();
 }
 
 function updateNavigationState(): void {
-  const totalPages = documentManager.document?.pdf.numPages ?? 0;
-  const hasDocument = totalPages > 0;
-  const lastPairStart = hasDocument ? (totalPages % 2 === 0 ? totalPages - 1 : totalPages) : 1;
+  const { totalPages, currentPage, zoom } = reader;
+  const documentOpen = hasDocument(reader);
 
-  if (previousButton) previousButton.disabled = !hasDocument || currentPage <= 1;
-  if (nextButton) nextButton.disabled = !hasDocument || currentPage >= lastPairStart;
+  if (previousButton) previousButton.disabled = !documentOpen || currentPage <= 1;
+  if (nextButton) nextButton.disabled = !documentOpen || currentPage >= getLastPairStart(totalPages);
   if (pageInput) {
-    pageInput.disabled = !hasDocument;
+    pageInput.disabled = !documentOpen;
     pageInput.value = String(currentPage);
-    if (hasDocument) pageInput.max = String(totalPages);
+    if (documentOpen) pageInput.max = String(totalPages);
     else pageInput.removeAttribute('max');
   }
 
-  if (pageCount) {
-    if (!hasDocument) {
-      pageCount.textContent = 'Pages — / —';
-    } else {
-      const secondPage = Math.min(currentPage + 1, totalPages);
-      pageCount.textContent = `Pages ${currentPage}-${secondPage} of ${totalPages}`;
-    }
-  }
+  if (pageTotal) pageTotal.textContent = documentOpen ? `of ${totalPages}` : 'of —';
+  if (pageCount) pageCount.textContent = documentOpen ? describeDisplayedPages(reader) : 'Pages — / —';
 
-  if (zoomReadout) zoomReadout.textContent = `${Math.round(zoomLevel * 100)}%`;
-  if (zoomOutButton) zoomOutButton.disabled = !hasDocument || zoomLevel <= MIN_ZOOM;
-  if (zoomInButton) zoomInButton.disabled = !hasDocument || zoomLevel >= MAX_ZOOM;
-  if (resetViewButton) resetViewButton.disabled = !hasDocument || zoomLevel === INITIAL_ZOOM;
+  if (zoomReadout) zoomReadout.textContent = `${Math.round(zoom * 100)}%`;
+  if (zoomOutButton) zoomOutButton.disabled = !documentOpen || zoom <= MIN_ZOOM;
+  if (zoomInButton) zoomInButton.disabled = !documentOpen || zoom >= MAX_ZOOM;
+  if (resetViewButton) resetViewButton.disabled = !documentOpen || !isZoomedIn(reader);
   for (const button of Object.values(moveButtons)) {
-    if (button) button.disabled = !hasDocument || zoomLevel === INITIAL_ZOOM;
+    if (button) button.disabled = !documentOpen || !isZoomedIn(reader);
   }
 }
 
@@ -253,10 +294,11 @@ function showEmptyState(message: string): void {
 
 async function renderCurrentPair(): Promise<void> {
   const document = documentManager.document;
-  if (!document) return;
+  if (!document || !hasDocument(reader)) return;
 
   const version = ++renderVersion;
-  const [firstPage, secondPage] = getPagePair(currentPage, document.pdf.numPages);
+  const zoomLevel = reader.zoom;
+  const [firstPage, secondPage] = getPagePair(reader.currentPage, document.pdf.numPages);
   const pages = [firstPage, secondPage];
 
   if (book) book.hidden = false;
@@ -301,6 +343,167 @@ async function renderCurrentPair(): Promise<void> {
   if (version === renderVersion) updateNavigationState();
 }
 
+/**
+ * Renders the current pages.
+ *
+ * PDF.js cannot draw twice on the same canvas at the same time, and gestures
+ * can change the page or the zoom several times in a second. Requests made
+ * while a render is running are merged into one more render, which uses the
+ * latest reader state.
+ */
+function requestRender(): Promise<void> {
+  renderWanted = true;
+  renderLoop ??= (async () => {
+    try {
+      while (renderWanted) {
+        renderWanted = false;
+        try {
+          await renderCurrentPair();
+        } catch {
+          // The reading area already shows that the page could not be rendered.
+        }
+      }
+    } finally {
+      renderLoop = null;
+    }
+  })();
+  return renderLoop;
+}
+
+/** Moves the visible area inside the zoomed document, without ever leaving it. */
+function moveVisibleArea(movement: ReaderMovement, smooth: boolean): void {
+  if (!bookShell) return;
+
+  bookShell.scrollTo({
+    left: clampScroll(
+      bookShell.scrollLeft + movement.dx * bookShell.clientWidth,
+      bookShell.scrollWidth,
+      bookShell.clientWidth,
+    ),
+    top: clampScroll(
+      bookShell.scrollTop + movement.dy * bookShell.clientHeight,
+      bookShell.scrollHeight,
+      bookShell.clientHeight,
+    ),
+    behavior: smooth ? 'smooth' : 'auto',
+  });
+}
+
+/**
+ * The single entry point for reader actions. The buttons, the page number
+ * field and the hand gestures all call it.
+ */
+function dispatch(action: ReaderAction, source: 'manual' | 'gesture' = 'manual'): void {
+  const before = reader;
+  const result = applyReaderAction(reader, action);
+  reader = result.state;
+
+  if (reader !== before) {
+    const zoomChanged = reader.zoom !== before.zoom;
+    updateNavigationState();
+    void requestRender().then(() => {
+      // A new zoom level starts from the top left corner of the pages.
+      if (zoomChanged) bookShell?.scrollTo({ left: 0, top: 0 });
+    });
+  }
+
+  if (result.movement) {
+    // Buttons move in one smooth step. A gesture sends many small movements and must follow the hand directly.
+    moveVisibleArea(result.movement, source === 'manual');
+  }
+}
+
+/** One click on a movement button. */
+function moveManually(horizontal: -1 | 0 | 1, vertical: -1 | 0 | 1): void {
+  if (!bookShell) return;
+
+  dispatch({
+    type: 'move',
+    dx: (horizontal * MANUAL_MOVE_PIXELS) / Math.max(bookShell.clientWidth, 1),
+    dy: (vertical * MANUAL_MOVE_PIXELS) / Math.max(bookShell.clientHeight, 1),
+  });
+}
+
+function showSearchResults(results: SearchResult[], message: string): void {
+  if (searchMessage) searchMessage.textContent = message;
+  if (!searchResults) return;
+
+  searchResults.replaceChildren(
+    ...results.map((result) => {
+      const page = document.createElement('span');
+      page.className = 'search-result-page';
+      page.textContent = `Page ${result.page}`;
+
+      const count = document.createElement('span');
+      count.className = 'search-result-count';
+      count.textContent = `${result.count} match${result.count === 1 ? '' : 'es'}`;
+
+      const match = document.createElement('mark');
+      match.textContent = result.snippet.match;
+      const text = document.createElement('span');
+      text.className = 'search-result-text';
+      text.append(result.snippet.before, match, result.snippet.after);
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'search-result';
+      button.append(page, count, text);
+      // A search result uses the same action as the page number field.
+      button.addEventListener('click', () => dispatch({ type: 'go-to-page', page: result.page }));
+
+      const item = document.createElement('li');
+      item.append(button);
+      return item;
+    }),
+  );
+  searchResults.hidden = results.length === 0;
+}
+
+/** Empties the search. Called whenever a document is opened or closed, so results never outlive their document. */
+function resetSearch(): void {
+  searchVersion += 1;
+  const current = documentManager.document;
+  documentSearch = current ? new DocumentSearch(current.pdf) : null;
+
+  if (searchInput) {
+    searchInput.value = '';
+    searchInput.disabled = !documentSearch;
+  }
+  if (searchButton) searchButton.disabled = !documentSearch;
+  showSearchResults([], documentSearch ? 'Search the text of this document.' : 'Open a PDF to search its text.');
+}
+
+async function runSearch(): Promise<void> {
+  const search = documentSearch;
+  if (!search) return;
+
+  const version = ++searchVersion;
+  const query = searchInput?.value.trim() ?? '';
+  if (!query) {
+    showSearchResults([], 'Enter a word or a phrase to search for.');
+    return;
+  }
+
+  showSearchResults([], 'Searching…');
+  try {
+    const results = await search.search(query);
+    const documentHasText = results.length > 0 || (await search.hasText());
+    // Ignore the answer if another search was started or the document changed meanwhile.
+    if (version !== searchVersion) return;
+
+    if (results.length > 0) {
+      const pages = results.length === 1 ? '1 page contains' : `${results.length} pages contain`;
+      showSearchResults(results, `${pages} “${query}”.`);
+    } else if (documentHasText) {
+      showSearchResults([], `No page contains “${query}”.`);
+    } else {
+      showSearchResults([], 'This document has no text to search. It may be a scan.');
+    }
+  } catch {
+    if (version === searchVersion) showSearchResults([], 'The text of this document could not be read.');
+  }
+}
+
 function setOpenDocumentInterface(fileName: string, totalPages: number): void {
   setDocumentState(fileName, true);
   if (documentTitle) documentTitle.textContent = fileName;
@@ -310,8 +513,6 @@ function setOpenDocumentInterface(fileName: string, totalPages: number): void {
 }
 
 function setClosedDocumentInterface(): void {
-  currentPage = 1;
-  zoomLevel = INITIAL_ZOOM;
   renderVersion += 1;
   setDocumentState('No document open', false);
   if (documentTitle) documentTitle.textContent = 'Open a cookbook';
@@ -319,26 +520,6 @@ function setClosedDocumentInterface(): void {
   if (documentMessage) documentMessage.textContent = 'PDF files are processed locally in this browser.';
   showEmptyState('Import a PDF to begin reading');
   updateNavigationState();
-}
-
-async function navigateToPair(pairStart: number): Promise<void> {
-  const totalPages = documentManager.document?.pdf.numPages ?? 0;
-  if (!totalPages) return;
-
-  currentPage = getPairStartForPage(pairStart, totalPages);
-  await renderCurrentPair();
-}
-
-async function setZoom(nextZoom: number): Promise<void> {
-  if (!documentManager.document) return;
-  zoomLevel = clampZoom(nextZoom);
-  await renderCurrentPair();
-  bookShell?.scrollTo({ left: 0, top: 0 });
-}
-
-function moveDocument(horizontal: number, vertical: number): void {
-  if (!documentManager.document || zoomLevel === INITIAL_ZOOM) return;
-  bookShell?.scrollBy({ left: horizontal, top: vertical, behavior: 'smooth' });
 }
 
 importButton?.addEventListener('click', () => fileInput?.click());
@@ -351,10 +532,13 @@ fileInput?.addEventListener('change', async () => {
   if (documentMessage) documentMessage.textContent = 'Loading PDF…';
   try {
     const document = await documentManager.replace(file);
-    currentPage = 1;
-    zoomLevel = INITIAL_ZOOM;
+    reader = openDocument(document.pdf.numPages);
+    // A gesture started on the previous document must not act on the new one.
+    gestureControl.reset();
+    resetSearch();
     setOpenDocumentInterface(file.name, document.pdf.numPages);
-    await renderCurrentPair();
+    await requestRender();
+    bookShell?.scrollTo({ left: 0, top: 0 });
   } catch {
     setDocumentState(documentManager.document ? 'Document unchanged' : 'No document open', Boolean(documentManager.document));
     if (documentMessage) documentMessage.textContent = 'This file is not a readable PDF. Please choose another file.';
@@ -364,34 +548,34 @@ fileInput?.addEventListener('change', async () => {
 });
 
 closeButton?.addEventListener('click', async () => {
+  reader = NO_DOCUMENT;
+  gestureControl.reset();
   await documentManager.close();
+  resetSearch();
   setClosedDocumentInterface();
 });
 
-previousButton?.addEventListener('click', () => {
-  const totalPages = documentManager.document?.pdf.numPages ?? 0;
-  void navigateToPair(getPreviousPairStart(currentPage, totalPages));
+searchForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  void runSearch();
 });
 
-nextButton?.addEventListener('click', () => {
-  const totalPages = documentManager.document?.pdf.numPages ?? 0;
-  void navigateToPair(getNextPairStart(currentPage, totalPages));
-});
+previousButton?.addEventListener('click', () => dispatch({ type: 'previous-pages' }));
+nextButton?.addEventListener('click', () => dispatch({ type: 'next-pages' }));
 
 pageInput?.addEventListener('change', () => {
-  const totalPages = documentManager.document?.pdf.numPages ?? 0;
   const requestedPage = Number(pageInput.value);
-  if (!totalPages || !Number.isInteger(requestedPage) || requestedPage < 1 || requestedPage > totalPages) {
-    pageInput.value = String(currentPage);
-    if (documentMessage) documentMessage.textContent = `Enter a page number from 1 to ${totalPages}.`;
+  if (!hasDocument(reader) || !isValidPageNumber(requestedPage, reader.totalPages)) {
+    pageInput.value = String(reader.currentPage);
+    if (documentMessage) documentMessage.textContent = `Enter a page number from 1 to ${reader.totalPages}.`;
     return;
   }
 
   if (documentMessage) documentMessage.textContent = 'You can replace this document at any time.';
-  void navigateToPair(getPairStartForPage(requestedPage, totalPages));
+  dispatch({ type: 'go-to-page', page: requestedPage });
 });
 
-function setCameraOff(message = 'Camera access starts only when enabled.'): void {
+function setCameraOff(): void {
   stopHandDetection();
   stopCameraStream(cameraStream);
   cameraStream = null;
@@ -406,7 +590,6 @@ function setCameraOff(message = 'Camera access starts only when enabled.'): void
     cameraToggle.disabled = false;
     cameraToggle.textContent = 'Enable camera';
   }
-  if (cameraMessage) cameraMessage.textContent = message;
 }
 
 function stopHandDetection(): void {
@@ -417,7 +600,11 @@ function stopHandDetection(): void {
   }
   handLandmarker?.close();
   handLandmarker = null;
+  // Disabling the camera cancels any gesture in progress.
+  gestureControl.reset();
+  lastGestureAction = null;
   if (handDebugOverlay) clearHandDebug(handDebugOverlay);
+  if (gestureDebug) gestureDebug.textContent = '';
 }
 
 async function startHandDetection(): Promise<void> {
@@ -425,7 +612,6 @@ async function startHandDetection(): Promise<void> {
 
   stopHandDetection();
   const session = handDetectionSession;
-  if (cameraMessage) cameraMessage.textContent = 'Loading hand model…';
 
   try {
     const detector = await createHandLandmarker();
@@ -435,7 +621,6 @@ async function startHandDetection(): Promise<void> {
     }
 
     handLandmarker = detector;
-    // if (cameraMessage) cameraMessage.textContent = 'Hand detection is active. Debug landmarks are optional.';
     let lastVideoTime = -1;
 
     const detectFrame = (): void => {
@@ -443,9 +628,17 @@ async function startHandDetection(): Promise<void> {
 
       if (cameraVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && cameraVideo.currentTime !== lastVideoTime) {
         lastVideoTime = cameraVideo.currentTime;
-        const result = handLandmarker.detectForVideo(cameraVideo, performance.now());
+        const now = performance.now();
+        const result = handLandmarker.detectForVideo(cameraVideo, now);
+        const aspectRatio = cameraVideo.videoHeight > 0 ? cameraVideo.videoWidth / cameraVideo.videoHeight : undefined;
+        const gestures = gestureControl.update(result.landmarks[0] ?? null, now, aspectRatio);
+        for (const outcome of gestures.outcomes) {
+          lastGestureAction = { action: outcome.action, timeMs: now, ignoredBecause: outcome.ignoredBecause };
+        }
+
         if (debugToggle?.checked && handDebugOverlay) {
           drawHandDebug(handDebugOverlay, result, cameraVideo.videoWidth, cameraVideo.videoHeight);
+          if (gestureDebug) gestureDebug.textContent = formatGestureDebug(gestures.debug, lastGestureAction, now);
         } else if (handDebugOverlay) {
           clearHandDebug(handDebugOverlay);
         }
@@ -457,7 +650,8 @@ async function startHandDetection(): Promise<void> {
     detectFrame();
   } catch {
     if (session === handDetectionSession) {
-      if (cameraMessage) cameraMessage.textContent = 'Camera is active, but the hand model could not be loaded.';
+      // The preview keeps working, but gestures cannot be recognised without the model.
+      if (cameraStatus) cameraStatus.textContent = 'Hand model failed';
       if (handDebugOverlay) clearHandDebug(handDebugOverlay);
     }
   }
@@ -468,7 +662,6 @@ async function enableCamera(): Promise<void> {
 
   if (!navigator.mediaDevices?.getUserMedia) {
     if (cameraStatus) cameraStatus.textContent = 'Unavailable';
-    if (cameraMessage) cameraMessage.textContent = getCameraErrorMessage(new DOMException('', 'NotSupportedError'));
     return;
   }
 
@@ -477,7 +670,6 @@ async function enableCamera(): Promise<void> {
     cameraToggle.textContent = 'Starting camera…';
   }
   if (cameraStatus) cameraStatus.textContent = 'Starting';
-  if (cameraMessage) cameraMessage.textContent = 'Waiting for camera permission…';
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
@@ -491,10 +683,9 @@ async function enableCamera(): Promise<void> {
       cameraToggle.disabled = false;
       cameraToggle.textContent = 'Disable camera';
     }
-    if (cameraMessage) cameraMessage.textContent = 'Camera preview is active. Hand detection comes later.';
     void startHandDetection();
-  } catch (error) {
-    setCameraOff(getCameraErrorMessage(error));
+  } catch {
+    setCameraOff();
     if (cameraStatus) cameraStatus.textContent = 'Error';
   }
 }
@@ -506,6 +697,7 @@ cameraToggle?.addEventListener('click', () => {
 
 debugToggle?.addEventListener('change', () => {
   if (handDebugOverlay) handDebugOverlay.hidden = !debugToggle.checked;
+  if (gestureDebug) gestureDebug.hidden = !debugToggle.checked;
   if (!debugToggle.checked && handDebugOverlay) clearHandDebug(handDebugOverlay);
 });
 
@@ -514,14 +706,14 @@ window.addEventListener('beforeunload', () => {
   stopCameraStream(cameraStream);
 });
 
-zoomOutButton?.addEventListener('click', () => void setZoom(zoomLevel - ZOOM_STEP));
-zoomInButton?.addEventListener('click', () => void setZoom(zoomLevel + ZOOM_STEP));
-resetViewButton?.addEventListener('click', () => void setZoom(INITIAL_ZOOM));
-moveButtons.left?.addEventListener('click', () => moveDocument(-180, 0));
-moveButtons.right?.addEventListener('click', () => moveDocument(180, 0));
-moveButtons.up?.addEventListener('click', () => moveDocument(0, -180));
-moveButtons.down?.addEventListener('click', () => moveDocument(0, 180));
+zoomOutButton?.addEventListener('click', () => dispatch({ type: 'zoom-out' }));
+zoomInButton?.addEventListener('click', () => dispatch({ type: 'zoom-in' }));
+resetViewButton?.addEventListener('click', () => dispatch({ type: 'reset-zoom' }));
+moveButtons.left?.addEventListener('click', () => moveManually(-1, 0));
+moveButtons.right?.addEventListener('click', () => moveManually(1, 0));
+moveButtons.up?.addEventListener('click', () => moveManually(0, -1));
+moveButtons.down?.addEventListener('click', () => moveManually(0, 1));
 
 window.addEventListener('resize', () => {
-  if (documentManager.document) void renderCurrentPair();
+  if (documentManager.document) void requestRender();
 });
