@@ -320,6 +320,31 @@ Pending student visual check with an opened PDF.
 Decision:
 Pending student confirmation.
 
+## 2026-12-03 — Gesture lab for training a posture classifier
+
+Observation:
+The student asked: "create some sort of demo page to verify whether the hand gestures are correctly recognized by the model." The application could detect hand landmarks but did not recognise any gesture yet.
+
+Reason:
+The student wanted to train a gesture recognition model ("i want to brainnstorm on how to traoin a gesture recognition model"). After comparing options, the student chose to train a posture classifier on hand landmarks while hand movement stays rule-based ("go with option 1"), and asked: "make the page use the camera so that i can styart training".
+
+Student decisions recorded during the discussion:
+- Zoom posture: "ok to open" (thumb and index pinch, the other three fingers raised).
+- Landmark recordings are committed to the public GitHub repository ("commit them").
+- Training runs in the lab page ("in the lab page"); `npm run train` will rebuild the model from the committed recordings.
+- The lab page layout follows the mockup ("the layout is fine").
+
+Change:
+Added a separate gesture lab page (`gesture-lab.html`, not linked from the reader) with camera and landmarks, recording of 5-second takes per posture (open palm, pointing, V sign, OK zoom, none), download of the recorded takes as JSON, training of a softmax-regression posture classifier in the browser, a results table from cross-validation by take, and a live test showing the probability of each posture. Only landmark positions are recorded, never camera images. Added the posture feature extraction (wrist-relative, rotation and hand-size normalised, aspect-corrected, mirrored copies for both hands), the classifier, the recording file format, training and cross-validation code, and a single gesture settings file (posture confidence threshold 0.7, a starting value). README.md, AGENTS.md and PLAN.md have not been updated yet; they still say there is no training, pending the student's approval of the wording.
+
+Checks:
+`npm test` passed with 8 test files and 44 tests (30 new tests for features, classifier, recording files, training and cross-validation, using made-up synthetic hands). `npm run build` passed and includes both pages. The lab page loaded in headless Chrome without errors, before any camera use. Real camera recording and training have not been tried yet.
+
+After the change:
+Pending student check: open the lab page, enable the camera, record takes, train and try the live test.
+
+Decision:
+Pending student check.
 ## 2026-12-03 — Step 7: recognise page-turning swipes
 
 Implemented:
