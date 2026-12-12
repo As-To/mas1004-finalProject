@@ -66,26 +66,22 @@ export const GESTURE_CONFIG = {
 
   /** Open palm, swipe left or right: next or previous pair of pages. */
   swipe: {
-    /** The open palm must first stay within `stillRadius` for this long. A hand that is already moving cannot swipe. */
-    armMs: 200,
-    /** How far the palm may wander while still counting as "held still" (hand sizes). */
-    stillRadius: 0.3,
-    /**
-     * While it is held still, the open hand must be raised: fingers pointing up, give or take this angle.
-     * An open hand reaching in sideways or resting with the fingers down cannot start a swipe.
-     * The hand may lean further once the swipe has started.
-     */
-    maxTiltDegrees: 60,
+    /** Swipe tolerates this long of a temporary open-palm classification error. */
+    postureGraceMs: 220,
+    /** The open-palm posture is confirmed for this long, without requiring the hand to stay still. */
+    confirmationMs: 150,
+    /** Exponential smoothing applied to the palm position while checking the swipe. */
+    positionSmoothing: 0.55,
     /** Horizontal distance the palm must travel from its resting position (hand sizes). */
-    minDistance: 1.2,
-    /** The swipe must cover that distance within this time after leaving the resting position. */
-    maxDurationMs: 600,
+    minDistance: 0.9,
     /** The movement must be seen on at least this many video frames. A one-frame jump is a tracking glitch, not a swipe. */
     minMovingFrames: 2,
     /** Vertical travel allowed, as a fraction of the horizontal travel. Keeps diagonal movements out. */
-    maxVerticalRatio: 0.6,
+    maxVerticalRatio: 0.8,
+    /** The open palm must be absent this long before another swipe can start. */
+    gestureEndMs: 200,
     /** No new swipe can start for this long after a page turn. */
-    cooldownMs: 700,
+    cooldownMs: 500,
   },
 
   /** Thumb and index finger moving apart or together: zoom in or out, one step at a time. */

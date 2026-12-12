@@ -49,11 +49,15 @@ export function formatGestureDebug(
   const action = lastAction
     ? `${describeAction(lastAction.action)}${ignored} (${((nowMs - lastAction.timeMs) / 1000).toFixed(1)} s ago)`
     : 'none yet';
+  const swipe = debug.swipePhase && debug.swipePhase !== 'inactive'
+    ? `swipe: ${debug.swipePhase} (${debug.swipeHorizontal?.toFixed(2) ?? '0.00'}, ${debug.swipeVertical?.toFixed(2) ?? '0.00'})`
+    : null;
 
   return [
     `posture: ${debug.posture}`,
     `fingers: ${fingers}`,
     `thumb to index: ${pinch}`,
+    ...(swipe ? [swipe] : []),
     `status: ${debug.status}`,
     `last action: ${action}`,
   ].join('\n');

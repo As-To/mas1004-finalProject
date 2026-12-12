@@ -32,7 +32,7 @@ const MIDDLE: HandPlacement = { x: 0.5, y: 0.7 };
 const STUDENT_LEFT: HandPlacement = { x: 0.85, y: 0.7 };
 const STUDENT_RIGHT: HandPlacement = { x: 0.15, y: 0.7 };
 
-const ARM_MS = GESTURE_CONFIG.swipe.armMs + 150;
+const ARM_MS = GESTURE_CONFIG.swipe.confirmationMs + 150;
 const END_MS = GESTURE_CONFIG.general.gestureEndMs + 150;
 const STEADY_MS = GESTURE_CONFIG.zoom.steadyMs + 150;
 const POINT_MS = GESTURE_CONFIG.move.startMs + 150;
@@ -294,7 +294,7 @@ describe('unfinished gestures', () => {
     reader.hand.hold(OPEN_PALM, MIDDLE, ARM_MS);
     reader.disableCamera();
     reader.enableCamera();
-    reader.hand.move(OPEN_PALM, MIDDLE, STUDENT_LEFT, 250);
+    reader.hand.move(OPEN_PALM, MIDDLE, { x: 0.55, y: 0.7 }, 80);
 
     expect(reader.received).toEqual([]);
   });
@@ -341,7 +341,7 @@ describe('unfinished gestures', () => {
     reader.hand.hold(OPEN_PALM, MIDDLE, ARM_MS);
     reader.closeDocument();
     reader.openDocument(8);
-    reader.hand.move(OPEN_PALM, MIDDLE, STUDENT_LEFT, 250);
+    reader.hand.move(OPEN_PALM, MIDDLE, { x: 0.55, y: 0.7 }, 80);
 
     expect(reader.state.currentPage).toBe(1);
   });

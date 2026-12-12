@@ -542,6 +542,46 @@ Pending manual check with a real camera and an open PDF.
 Decision:
 Pending the student's manual evaluation.
 
+## 2026-12-12 — Track swipes from the first open-palm frame
+
+Observation:
+The student requested removal of the remaining steadying phase, still-radius resets and strict movement deadline, while retaining brief posture confirmation and gesture safety protections.
+
+Reason:
+Ensure movement made while the open-palm posture is being confirmed is not discarded.
+
+Change:
+Swipe candidates now capture their origin immediately on the first open-palm frame and track smoothed movement throughout confirmation. The steadying phase, still-radius reset, tilt gate and movement deadline were removed. Recognition requires confirmed open-palm posture, horizontal displacement and two consecutive qualifying frames. Posture grace, hand-jump cancellation, release waiting and one-swipe-one-page protection remain.
+
+Checks:
+`npm test`: 16 test files, 226 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation with a real camera, including swipes that begin immediately when the open palm appears and slow horizontal swipes.
+
+Decision:
+Pending the student's manual evaluation.
+
+## 2026-12-12 — Improve open-palm page-turn swipes
+
+Observation:
+The student reported that the open-palm posture was recognized, but horizontal swipes often failed to turn pages.
+
+Reason:
+Make page-turn recognition more tolerant of natural movement, camera jitter and brief posture fluctuations while preserving protection against accidental turns.
+
+Change:
+Added swipe-specific posture grace, smoothed palm movement, a configurable arming-speed check, a shorter distance and arming requirement, a wider diagonal tolerance, a longer movement window, and faster safe reactivation. Added swipe phase and displacement details to debug output. The arming timestamp is no longer reset by small movement, preventing slow drift from becoming a swipe.
+
+Checks:
+`npm test`: 16 test files, 226 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation with a real camera, including horizontal swipes in both directions and consecutive page turns.
+
+Decision:
+Pending the student's manual evaluation.
+
 ## 2026-12-12 — Preserve the final zoom preview viewport
 
 Observation:

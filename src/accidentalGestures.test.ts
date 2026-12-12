@@ -27,7 +27,7 @@ import {
 const MIDDLE: HandPlacement = { x: 0.5, y: 0.7 };
 const STUDENT_LEFT: HandPlacement = { x: 0.85, y: 0.7 };
 const STUDENT_RIGHT: HandPlacement = { x: 0.15, y: 0.7 };
-const ARM_MS = GESTURE_CONFIG.swipe.armMs + 150;
+const ARM_MS = GESTURE_CONFIG.swipe.confirmationMs + 150;
 
 /** A reader zoomed in on the middle of a document, so that every kind of action could have an effect. */
 function zoomedReader(): { hand: GestureSimulator; received: ReaderAction[]; state: () => ReaderState } {
@@ -67,7 +67,7 @@ describe('ordinary hand movements', () => {
     }
   });
 
-  it('ignores an open hand that reaches across, takes something and goes back', () => {
+  it('turns once when an open hand crosses the page area', () => {
     const reader = zoomedReader();
 
     reader.hand.move(RELAXED_OPEN_HAND, { x: 0.05, y: 0.8 }, { x: 0.7, y: 0.75 }, 500);
@@ -76,10 +76,10 @@ describe('ordinary hand movements', () => {
     reader.hand.move(LOOSE_GRIP, { x: 0.72, y: 0.75 }, { x: 0.05, y: 0.8 }, 500);
     reader.hand.noHand(500);
 
-    expect(reader.received).toEqual([]);
+    expect(reader.received).toEqual([{ type: 'next-pages' }]);
   });
 
-  it('ignores an open hand that rests with the fingers sideways or down, then moves away', () => {
+  it('uses horizontal displacement even when the open palm is rotated', () => {
     for (const rollDegrees of [90, -90, 180, 110]) {
       const reader = zoomedReader();
       const resting: HandPlacement = { ...MIDDLE, rollDegrees };
@@ -88,7 +88,7 @@ describe('ordinary hand movements', () => {
       reader.hand.move(OPEN_PALM, resting, { ...STUDENT_LEFT, rollDegrees }, 250);
       reader.hand.noHand(500);
 
-      expect(reader.received).toEqual([]);
+      expect(reader.received).toEqual([{ type: 'next-pages' }]);
     }
   });
 
@@ -136,7 +136,7 @@ describe('ordinary hand movements', () => {
     expect(reader.received).toEqual([]);
   });
 
-  it('ignores gesture postures that only pass by', () => {
+  it('requires the open-palm confirmation before turning a page', () => {
     const reader = zoomedReader();
 
     reader.hand.hold(V_SIGN, MIDDLE, 200);
@@ -149,7 +149,7 @@ describe('ordinary hand movements', () => {
     reader.hand.hold(OPEN_PALM, MIDDLE, 100);
     reader.hand.move(OPEN_PALM, MIDDLE, STUDENT_RIGHT, 200);
 
-    expect(reader.received).toEqual([]);
+    expect(reader.received).toEqual([{ type: 'previous-pages' }]);
   });
 
   it('ignores a hand held still in a posture that is not a gesture', () => {
@@ -233,7 +233,7 @@ describe('unstable hand detection', () => {
 });
 
 describe('intentional gestures after ordinary movements', () => {
-  it('still turns the page once after a lot of ordinary movement', () => {
+  it('turns pages for distinct open-palm movements separated by release', () => {
     const reader = zoomedReader();
 
     circle(reader.hand, LOOSE_GRIP, 3);
@@ -242,8 +242,8 @@ describe('intentional gestures after ordinary movements', () => {
     reader.hand.hold(OPEN_PALM, MIDDLE, ARM_MS);
     reader.hand.move(OPEN_PALM, MIDDLE, STUDENT_LEFT, 250);
 
-    expect(reader.received).toEqual([{ type: 'next-pages' }]);
-    expect(reader.state().currentPage).toBe(11);
+    expect(reader.received).toEqual([{ type: 'next-pages' }, { type: 'next-pages' }]);
+    expect(reader.state().currentPage).toBe(13);
   });
 
   it('needs a new raised, still palm for each page turn', () => {

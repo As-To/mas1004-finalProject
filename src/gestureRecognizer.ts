@@ -32,6 +32,9 @@ export type GestureDebugInfo = {
   pinchDistance: number | null;
   /** Whether the pinch is still steadying or ready to drive continuous zoom. */
   zoomPhase?: ZoomPhase;
+  swipePhase?: SwipePhase;
+  swipeHorizontal?: number | null;
+  swipeVertical?: number | null;
   /** What the recogniser is doing or waiting for, in plain words. */
   status: string;
 };
@@ -45,9 +48,16 @@ export type GestureUpdate = {
 type GesturePosture = Exclude<Posture, 'unknown'>;
 
 type SwipeProgress =
-  | { phase: 'steadying'; restPoint: Point; restSinceMs: number }
-  | { phase: 'armed'; origin: Point; originHandSize: number; lastStillMs: number }
-  | { phase: 'moving'; origin: Point; originHandSize: number; moveStartMs: number; movingFrames: number };
+  | {
+      phase: 'tracking';
+      origin: Point;
+      originHandSize: number;
+      confirmationSinceMs: number;
+      movingFrames: number;
+      position: Point;
+    };
+
+export type SwipePhase = 'inactive' | 'tracking';
 
 type ZoomProgress =
   | { phase: 'steadying'; steadyDistance: number; steadySinceMs: number }
@@ -129,11 +139,22 @@ export class GestureRecognizer {
       this.status = 'no hand';
       return {
         actions: [],
-        debug: { posture: 'no-hand', fingers: null, thumb: null, pinchDistance: null, zoomPhase: 'inactive', status: this.status },
+        debug: {
+          posture: 'no-hand',
+          fingers: null,
+          thumb: null,
+          pinchDistance: null,
+          zoomPhase: 'inactive',
+          swipePhase: 'inactive',
+          swipeHorizontal: null,
+          swipeVertical: null,
+          status: this.status,
+        },
       };
     }
 
     const actions: GestureAction[] = [];
+    let action: GestureAction | null;
     if (this.current?.posture === 'pinch' && hand.posture !== 'pinch') {
       this.zoomReleaseSinceMs ??= timestampMs;
       if (this.zoom?.phase === 'steadying' || this.zoom?.phase === 'tracking') {
@@ -154,13 +175,17 @@ export class GestureRecognizer {
 
     if (!this.current) {
       this.status = 'no gesture posture';
+    } else if (!postureIsCurrent && this.current.posture === 'open-palm') {
+      // Keep tracking the candidate during the posture grace period so a
+      // brief classification error does not discard movement already made.
+      action = this.updateSwipe(hand, timestampMs, false);
+      if (action) actions.push(action);
     } else if (!postureIsCurrent) {
       this.status = `waiting for the ${this.current.posture} posture to come back`;
     } else {
-      let action: GestureAction | null;
       switch (this.current.posture) {
         case 'open-palm':
-          action = this.updateSwipe(hand, timestampMs);
+          action = this.updateSwipe(hand, timestampMs, true);
           break;
         case 'pinch':
           action = this.updateZoom(hand, timestampMs);
@@ -183,6 +208,9 @@ export class GestureRecognizer {
         thumb: hand.thumb,
         pinchDistance: this.smoothedPinchDistance ?? hand.pinchDistance,
         zoomPhase: this.current?.posture === 'pinch' && this.zoom ? this.zoom.phase : 'inactive',
+        swipePhase: this.current?.posture === 'open-palm' && this.swipe ? this.swipe.phase : 'inactive',
+        swipeHorizontal: this.getSwipeDisplacement()?.horizontal ?? null,
+        swipeVertical: this.getSwipeDisplacement()?.vertical ?? null,
         status: this.status,
       },
     };
@@ -220,7 +248,9 @@ export class GestureRecognizer {
 
     const graceMs = this.current?.posture === 'pinch'
       ? this.config.zoom.postureGraceMs
-      : this.config.general.postureGraceMs;
+      : this.current?.posture === 'open-palm'
+        ? this.config.swipe.postureGraceMs
+        : this.config.general.postureGraceMs;
     if (this.current && timestampMs - this.current.lastSeenMs <= graceMs) {
       return false;
     }
@@ -245,23 +275,16 @@ export class GestureRecognizer {
     for (const [waitingPosture, lastSeenMs] of this.waitingForEnd) {
       if (posture === waitingPosture) {
         this.waitingForEnd.set(waitingPosture, timestampMs);
-      } else if (timestampMs - lastSeenMs >= this.config.general.gestureEndMs) {
+      } else if (timestampMs - lastSeenMs >= (waitingPosture === 'open-palm'
+        ? this.config.swipe.gestureEndMs
+        : this.config.general.gestureEndMs)) {
         this.waitingForEnd.delete(waitingPosture);
       }
     }
   }
 
-  /**
-   * Open palm, then a clear horizontal movement.
-   *
-   * 1. steadying: the open palm must first be held still, raised with the fingers up.
-   * 2. armed: the palm is resting; its position is the start of the swipe.
-   * 3. moving: the palm left its resting position and must travel far enough,
-   *    mostly sideways, within a short time.
-   *
-   * After a page turn, the open palm must disappear before another swipe is accepted.
-   */
-  private updateSwipe(hand: HandMeasurements, timestampMs: number): GestureAction | null {
+  /** Tracks a horizontal swipe from the first open-palm frame. */
+  private updateSwipe(hand: HandMeasurements, timestampMs: number, postureConfirmed: boolean): GestureAction | null {
     const config = this.config.swipe;
 
     if (this.waitingForEnd.has('open-palm')) {
@@ -276,64 +299,39 @@ export class GestureRecognizer {
     }
 
     if (!this.swipe) {
-      this.swipe = { phase: 'steadying', restPoint: hand.palmCenter, restSinceMs: timestampMs };
-      this.status =
-        hand.tiltDegrees > config.maxTiltDegrees
-          ? 'swipe: raise the open hand, fingers up'
-          : 'swipe: hold the open palm still';
+      this.swipe = {
+        phase: 'tracking',
+        origin: hand.palmCenter,
+        originHandSize: hand.handSize,
+        confirmationSinceMs: timestampMs,
+        movingFrames: 0,
+        position: hand.palmCenter,
+      };
+      this.status = 'swipe: confirming open palm';
       return null;
     }
 
-    if (this.swipe.phase === 'steadying') {
-      const wandered = distance(hand.palmCenter, this.swipe.restPoint) / hand.handSize;
-      if (hand.tiltDegrees > config.maxTiltDegrees) {
-        this.swipe = { phase: 'steadying', restPoint: hand.palmCenter, restSinceMs: timestampMs };
-        this.status = 'swipe: raise the open hand, fingers up';
-      } else if (wandered > config.stillRadius) {
-        this.swipe = { phase: 'steadying', restPoint: hand.palmCenter, restSinceMs: timestampMs };
-        this.status = 'swipe: hold the open palm still';
-      } else if (timestampMs - this.swipe.restSinceMs >= config.armMs) {
-        this.swipe = {
-          phase: 'armed',
-          origin: this.swipe.restPoint,
-          originHandSize: hand.handSize,
-          lastStillMs: timestampMs,
-        };
-        this.status = 'swipe: ready, swipe left or right';
-      } else {
-        this.status = 'swipe: hold the open palm still';
-      }
-      return null;
-    }
-
+    const position = this.smoothSwipePosition(this.swipe.position, hand.palmCenter);
     const { origin, originHandSize } = this.swipe;
-    const horizontal = (hand.palmCenter.x - origin.x) / originHandSize;
-    const vertical = (hand.palmCenter.y - origin.y) / originHandSize;
+    const horizontal = (position.x - origin.x) / originHandSize;
+    const vertical = (position.y - origin.y) / originHandSize;
 
-    if (Math.hypot(horizontal, vertical) <= config.stillRadius) {
-      this.swipe = { phase: 'armed', origin, originHandSize, lastStillMs: timestampMs };
-      this.status = 'swipe: ready, swipe left or right';
-      return null;
-    }
-
-    const moving: Extract<SwipeProgress, { phase: 'moving' }> =
-      this.swipe.phase === 'moving'
-        ? { ...this.swipe, movingFrames: this.swipe.movingFrames + 1 }
-        : { phase: 'moving', origin, originHandSize, moveStartMs: this.swipe.lastStillMs, movingFrames: 1 };
-    this.swipe = moving;
-
-    if (timestampMs - moving.moveStartMs > config.maxDurationMs) {
-      // Too slow to be a swipe. The palm has to rest again before the next attempt.
-      this.swipe = { phase: 'steadying', restPoint: hand.palmCenter, restSinceMs: timestampMs };
-      this.status = 'swipe: too slow, hold the open palm still';
-      return null;
-    }
-
+    const confirmationComplete = postureConfirmed
+      && timestampMs - this.swipe.confirmationSinceMs >= config.confirmationMs;
     const farEnough = Math.abs(horizontal) >= config.minDistance;
     const sidewaysEnough = Math.abs(vertical) <= config.maxVerticalRatio * Math.abs(horizontal);
-    const seenOverSeveralFrames = moving.movingFrames >= config.minMovingFrames;
+    const movingFrames = confirmationComplete && farEnough && sidewaysEnough
+      ? this.swipe.movingFrames + 1
+      : 0;
+    const moving: Extract<SwipeProgress, { phase: 'tracking' }> = { ...this.swipe, position, movingFrames };
+    this.swipe = moving;
+    const seenOverSeveralFrames = movingFrames >= config.minMovingFrames;
     if (!(farEnough && sidewaysEnough && seenOverSeveralFrames)) {
-      this.status = 'swipe: moving';
+      this.status = !confirmationComplete
+        ? 'swipe: confirming open palm'
+        : movingFrames === 0
+          ? 'swipe: ready, move left or right'
+          : 'swipe: moving';
       return null;
     }
 
@@ -344,6 +342,22 @@ export class GestureRecognizer {
     const action = swipeAction(horizontal);
     this.status = `swipe: recognised ${action.type}`;
     return action;
+  }
+
+  private smoothSwipePosition(previous: Point, current: Point): Point {
+    const smoothing = this.config.swipe.positionSmoothing;
+    return {
+      x: previous.x + (current.x - previous.x) * smoothing,
+      y: previous.y + (current.y - previous.y) * smoothing,
+    };
+  }
+
+  private getSwipeDisplacement(): { horizontal: number; vertical: number } | null {
+    if (!this.swipe) return null;
+    return {
+      horizontal: (this.swipe.position.x - this.swipe.origin.x) / this.swipe.originHandSize,
+      vertical: (this.swipe.position.y - this.swipe.origin.y) / this.swipe.originHandSize,
+    };
   }
 
   /** Tracks a stable, smoothed pinch distance for the continuous zoom preview. */

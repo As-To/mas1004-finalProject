@@ -23,7 +23,7 @@ const MIDDLE: HandPlacement = { x: 0.5, y: 0.7 };
 const STUDENT_LEFT: HandPlacement = { x: 0.85, y: 0.7 };
 const STUDENT_RIGHT: HandPlacement = { x: 0.15, y: 0.7 };
 
-const LONG_ENOUGH_TO_ARM = GESTURE_CONFIG.swipe.armMs + 150;
+const LONG_ENOUGH_TO_ARM = GESTURE_CONFIG.swipe.confirmationMs + 150;
 const LONG_ENOUGH_TO_END = GESTURE_CONFIG.general.gestureEndMs + 150;
 const SWIPE_MS = 250;
 
@@ -175,22 +175,22 @@ describe('movements that are not swipes', () => {
     expect(simulator.actions).toEqual([]);
   });
 
-  it('ignores a slow drift across the image', () => {
+  it('accepts slow horizontal displacement without a movement deadline', () => {
     const simulator = new GestureSimulator();
 
     swipe(simulator, STUDENT_RIGHT, STUDENT_LEFT, 4000);
 
-    expect(simulator.actions).toEqual([]);
+    expect(simulator.actions).toEqual([{ type: 'next-pages' }]);
   });
 
-  it('ignores an open hand that crosses the image without stopping first', () => {
+  it('tracks horizontal movement immediately after open-palm detection', () => {
     const simulator = new GestureSimulator();
 
     simulator.move(OPEN_PALM, { x: 0.05, y: 0.7 }, { x: 0.95, y: 0.7 }, 500);
     simulator.noHand(500);
     simulator.move(OPEN_PALM, { x: 0.95, y: 0.6 }, { x: 0.05, y: 0.6 }, 300);
 
-    expect(simulator.actions).toEqual([]);
+    expect(simulator.actions).toEqual([{ type: 'next-pages' }, { type: 'previous-pages' }]);
   });
 
   it('ignores vertical and diagonal movements', () => {
@@ -276,7 +276,7 @@ describe('unfinished swipes', () => {
 
     simulator.hold(OPEN_PALM, MIDDLE, LONG_ENOUGH_TO_ARM);
     simulator.recognizer.reset();
-    simulator.move(OPEN_PALM, MIDDLE, STUDENT_LEFT, SWIPE_MS);
+    simulator.move(OPEN_PALM, MIDDLE, { x: 0.55, y: 0.7 }, 80);
 
     expect(simulator.actions).toEqual([]);
   });
@@ -797,7 +797,7 @@ describe('debug information', () => {
 
     simulator.hold(OPEN_PALM, MIDDLE, 100);
     expect(simulator.lastUpdate?.debug.posture).toBe('open-palm');
-    expect(simulator.lastUpdate?.debug.status).toContain('hold the open palm still');
+    expect(simulator.lastUpdate?.debug.status).toContain('confirming open palm');
 
     simulator.hold(OPEN_PALM, MIDDLE, LONG_ENOUGH_TO_ARM);
     expect(simulator.lastUpdate?.debug.status).toContain('ready');
