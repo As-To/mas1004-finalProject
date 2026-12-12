@@ -415,6 +415,20 @@ describe('zoom gestures', () => {
     expect(simulator.lastUpdate?.debug.zoomPhase).toBe('tracking');
   });
 
+  it('freezes the zoom state while a pinch is being released', () => {
+    const simulator = new GestureSimulator();
+
+    simulator.hold(PINCH_CLOSED, MIDDLE, LONG_ENOUGH_TO_STEADY);
+    simulator.change(PINCH_CLOSED, pinch(0.6), MIDDLE, MIDDLE, 300);
+    simulator.hold(pinch(0.6), MIDDLE, 300);
+
+    simulator.frame(makeHand(FIST, MIDDLE));
+    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('releasing');
+
+    simulator.hold(FIST, MIDDLE, 100);
+    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('releasing');
+  });
+
   it('zooms in further when the fingers open again in the same gesture', () => {
     const simulator = new GestureSimulator();
 

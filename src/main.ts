@@ -1,5 +1,5 @@
 import './style.css';
-import { PdfDocumentManager, renderPageToCanvas } from './pdfReader';
+import { PdfDocumentManager, commitRenderedPage, renderPagesToBuffers } from './pdfReader';
 import { DocumentSearch, type SearchResult } from './pdfSearch';
 import {
   INITIAL_ZOOM,
@@ -270,6 +270,7 @@ let reader: ReaderState = NO_DOCUMENT;
 let renderVersion = 0;
 let renderLoop: Promise<void> | null = null;
 let renderWanted = false;
+let readerChangeGeneration = 0;
 /** The text search of the open document. It is replaced with the document. */
 let documentSearch: DocumentSearch | null = null;
 let searchVersion = 0;
@@ -277,10 +278,15 @@ let cameraStream: MediaStream | null = null;
 let handLandmarker: HandLandmarker | null = null;
 let handDetectionFrame: number | null = null;
 let handDetectionSession = 0;
+// Temporary experiment: keep the visual pointer, but disable pointing-finger document movement.
+const POINTING_GESTURE_ENABLED = false;
 /** Gestures send their actions through the same `dispatch` as the manual controls. */
 const gestureControl = new GestureControl(
   () => reader,
-  (action) => dispatch(action, 'gesture'),
+  (action) => {
+    if (!POINTING_GESTURE_ENABLED && action.type === 'move') return;
+    dispatch(action, 'gesture');
+  },
 );
 let lastGestureAction: RecognisedAction | null = null;
 
@@ -398,11 +404,23 @@ function clampUnit(value: number): number {
 
 type TrackingPoint = { x: number; y: number };
 let smoothedTrackingPoints: { thumb: TrackingPoint; index: TrackingPoint } | null = null;
-type ZoomAnchor = TrackingPoint & { contentX: number; contentY: number; zoom: number };
+type ZoomAnchor = TrackingPoint & {
+  contentX: number;
+  contentY: number;
+  bookWidth: number;
+  bookHeight: number;
+  zoom: number;
+};
 type ZoomPreview = { anchor: ZoomAnchor; baseZoom: number; baselineDistance: number; zoom: number };
+type ZoomRenderSnapshot = {
+  anchor: ZoomAnchor;
+  zoom: number;
+  baseZoom: number;
+};
 let zoomAnchor: ZoomAnchor | null = null;
 let zoomPreview: ZoomPreview | null = null;
 let lastGesturePosture = 'no-hand';
+let zoomGestureGeneration = 0;
 
 function smoothTrackingPoint(previous: TrackingPoint, target: TrackingPoint): TrackingPoint {
   return {
@@ -475,22 +493,26 @@ function captureZoomAnchor(): void {
     y: index.y,
     contentX: bookShell.scrollLeft + index.x * bookShell.clientWidth,
     contentY: bookShell.scrollTop + index.y * bookShell.clientHeight,
+    bookWidth: book?.scrollWidth ?? bookShell.scrollWidth,
+    bookHeight: book?.scrollHeight ?? bookShell.scrollHeight,
     zoom: reader.zoom,
   };
 }
 
-/** Restores the anchored document point after the pages have been rendered at a new zoom. */
-function restoreZoomAnchor(anchor: ZoomAnchor): void {
+/** Restores the exact CSS-preview anchor after the final pages have been committed. */
+function restoreZoomAnchor(snapshot: ZoomRenderSnapshot): void {
   if (!bookShell) return;
-  const scaleRatio = reader.zoom / anchor.zoom;
+  const { anchor } = snapshot;
+  const scaleX = anchor.bookWidth > 0 ? (book?.scrollWidth ?? bookShell.scrollWidth) / anchor.bookWidth : snapshot.zoom / snapshot.baseZoom;
+  const scaleY = anchor.bookHeight > 0 ? (book?.scrollHeight ?? bookShell.scrollHeight) / anchor.bookHeight : snapshot.zoom / snapshot.baseZoom;
   bookShell.scrollTo({
     left: clampScroll(
-      anchor.contentX * scaleRatio - anchor.x * bookShell.clientWidth,
+      anchor.contentX * scaleX - anchor.x * bookShell.clientWidth,
       bookShell.scrollWidth,
       bookShell.clientWidth,
     ),
     top: clampScroll(
-      anchor.contentY * scaleRatio - anchor.y * bookShell.clientHeight,
+      anchor.contentY * scaleY - anchor.y * bookShell.clientHeight,
       bookShell.scrollHeight,
       bookShell.clientHeight,
     ),
@@ -512,6 +534,7 @@ function cancelZoomPreview(): void {
 }
 
 function updateZoomPreview(zoomPhase: string | undefined, pinchDistance: number | null): void {
+  if (zoomPhase === 'releasing') return;
   if (zoomPhase !== 'tracking' || pinchDistance === null || !book) {
     if (zoomPreview) finishZoomPreview();
     return;
@@ -554,7 +577,15 @@ function finishZoomPreview(): void {
     clearZoomPreviewVisual();
     return;
   }
-  dispatch({ type: 'set-zoom', zoom: preview.zoom }, 'gesture');
+  dispatch(
+    { type: 'set-zoom', zoom: preview.zoom },
+    'gesture',
+    {
+      anchor: { ...preview.anchor },
+      zoom: preview.zoom,
+      baseZoom: preview.baseZoom,
+    },
+  );
 }
 
 async function renderCurrentPair(): Promise<void> {
@@ -569,40 +600,43 @@ async function renderCurrentPair(): Promise<void> {
   if (book) book.hidden = false;
   if (emptyState) emptyState.hidden = true;
   const pageFitSpace = getPageFitSpace();
-  if (book) book.classList.toggle('zoomed', zoomLevel > INITIAL_ZOOM);
 
-  for (let index = 0; index < pageCanvases.length; index += 1) {
-    const canvas = pageCanvases[index];
-    const pageNumber = pages[index];
-    if (!canvas) continue;
+  try {
+    const validPageNumbers = pages.filter((pageNumber): pageNumber is number => pageNumber !== null);
+    const renderedPages = await renderPagesToBuffers(
+      document.pdf,
+      validPageNumbers,
+      pageCanvases[0]?.ownerDocument ?? window.document,
+      pageFitSpace.width,
+      pageFitSpace.height,
+      zoomLevel,
+    );
+    if (version !== renderVersion) return;
 
-    if (pageNumber === null) {
-      canvas.style.visibility = 'hidden';
-      canvas.width = 0;
-      canvas.height = 0;
-      if (pageElements[index]) pageElements[index].style.width = zoomLevel > INITIAL_ZOOM ? '0px' : '';
-      continue;
-    }
+    let renderedIndex = 0;
+    for (let index = 0; index < pageCanvases.length; index += 1) {
+      const canvas = pageCanvases[index];
+      const pageNumber = pages[index];
+      if (!canvas) continue;
+      if (pageNumber === null) {
+        canvas.style.visibility = 'hidden';
+        canvas.width = 0;
+        canvas.height = 0;
+        if (pageElements[index]) pageElements[index].style.width = zoomLevel > INITIAL_ZOOM ? '0px' : '';
+        continue;
+      }
 
-    canvas.style.visibility = 'visible';
-    try {
-      const renderedSize = await renderPageToCanvas(
-        document.pdf,
-        pageNumber,
-        canvas,
-        pageFitSpace.width,
-        pageFitSpace.height,
-        zoomLevel,
-      );
+      const renderedPage = renderedPages[renderedIndex++];
+      commitRenderedPage(canvas, renderedPage);
+      canvas.style.visibility = 'visible';
       if (pageElements[index]) {
-        pageElements[index].style.width = zoomLevel > INITIAL_ZOOM ? `${renderedSize.width}px` : '';
+        pageElements[index].style.width = zoomLevel > INITIAL_ZOOM ? `${renderedPage.width}px` : '';
       }
-    } catch (error) {
-      if (version === renderVersion) {
-        showEmptyState('This page could not be rendered');
-      }
-      throw error;
     }
+    if (book) book.classList.toggle('zoomed', zoomLevel > INITIAL_ZOOM);
+  } catch (error) {
+    if (version === renderVersion) showEmptyState('This page could not be rendered');
+    throw error;
   }
 
   if (version === renderVersion) updateNavigationState();
@@ -658,21 +692,34 @@ function moveVisibleArea(movement: ReaderMovement, smooth: boolean): void {
  * The single entry point for reader actions. The buttons, the page number
  * field and the hand gestures all call it.
  */
-function dispatch(action: ReaderAction, source: 'manual' | 'gesture' = 'manual'): void {
+function dispatch(
+  action: ReaderAction,
+  source: 'manual' | 'gesture' = 'manual',
+  zoomSnapshot: ZoomRenderSnapshot | null = null,
+): void {
   const before = reader;
   const result = applyReaderAction(reader, action);
   reader = result.state;
 
   if (reader !== before) {
     const zoomChanged = reader.zoom !== before.zoom;
-    const anchorForRender =
-      source === 'gesture' && zoomChanged && zoomAnchor ? { ...zoomAnchor } : null;
+    const snapshotForRender = source === 'gesture' && zoomChanged
+      ? zoomSnapshot ?? (zoomAnchor ? { anchor: { ...zoomAnchor }, zoom: reader.zoom, baseZoom: before.zoom } : null)
+      : null;
+    const zoomGestureAtRender = zoomGestureGeneration;
     updateNavigationState();
+    const renderAtGeneration = ++readerChangeGeneration;
     void requestRender().then(() => {
+      if (renderAtGeneration !== readerChangeGeneration) return;
       if (zoomChanged) {
-        if (anchorForRender) restoreZoomAnchor(anchorForRender);
-        else bookShell?.scrollTo({ left: 0, top: 0 });
-        if (anchorForRender && !zoomPreview) clearZoomPreviewVisual();
+        if (snapshotForRender) {
+          if (zoomGestureAtRender === zoomGestureGeneration) restoreZoomAnchor(snapshotForRender);
+        } else {
+          bookShell?.scrollTo({ left: 0, top: 0 });
+        }
+        if (snapshotForRender && zoomGestureAtRender === zoomGestureGeneration && !zoomPreview) {
+          clearZoomPreviewVisual();
+        }
       }
     });
   }
@@ -915,7 +962,10 @@ async function startHandDetection(): Promise<void> {
         const aspectRatio = cameraVideo.videoHeight > 0 ? cameraVideo.videoWidth / cameraVideo.videoHeight : undefined;
         updateTrackingOverlay(result.landmarks[0] ?? null);
         const gestures = gestureControl.update(result.landmarks[0] ?? null, now, aspectRatio);
-        if (gestures.debug.posture === 'pinch' && lastGesturePosture !== 'pinch') captureZoomAnchor();
+        if (gestures.debug.posture === 'pinch' && lastGesturePosture !== 'pinch') {
+          zoomGestureGeneration += 1;
+          captureZoomAnchor();
+        }
         updateZoomPreview(gestures.debug.zoomPhase, gestures.debug.pinchDistance);
         lastGesturePosture = gestures.debug.posture;
         for (const outcome of gestures.outcomes) {

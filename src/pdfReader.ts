@@ -20,6 +20,12 @@ export type PageRenderMetrics = {
   pixelScale: number;
 };
 
+export type RenderedPage = {
+  canvas: HTMLCanvasElement;
+  width: number;
+  height: number;
+};
+
 export function getPageRenderMetrics(
   pageWidth: number,
   pageHeight: number,
@@ -80,6 +86,55 @@ export async function renderPageToCanvas(
   maxHeight: number,
   zoom = INITIAL_ZOOM,
 ): Promise<{ width: number; height: number }> {
+  const renderedPage = await renderPageToCanvasBuffer(
+    document,
+    pageNumber,
+    canvas.ownerDocument,
+    maxWidth,
+    maxHeight,
+    zoom,
+  );
+  commitRenderedPage(canvas, renderedPage);
+  return { width: renderedPage.width, height: renderedPage.height };
+}
+
+/** Renders all requested pages before changing any visible canvas. */
+export async function renderPagesToBuffers(
+  document: PDFDocumentProxy,
+  pageNumbers: readonly number[],
+  canvasDocument: Document,
+  maxWidth: number,
+  maxHeight: number,
+  zoom = INITIAL_ZOOM,
+): Promise<RenderedPage[]> {
+  return Promise.all(pageNumbers.map((pageNumber) => renderPageToCanvasBuffer(
+    document,
+    pageNumber,
+    canvasDocument,
+    maxWidth,
+    maxHeight,
+    zoom,
+  )));
+}
+
+export function commitRenderedPage(canvas: HTMLCanvasElement, renderedPage: RenderedPage): void {
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Could not create a canvas rendering context.');
+  canvas.width = renderedPage.canvas.width;
+  canvas.height = renderedPage.canvas.height;
+  canvas.style.width = `${renderedPage.width}px`;
+  canvas.style.height = `${renderedPage.height}px`;
+  context.drawImage(renderedPage.canvas, 0, 0);
+}
+
+async function renderPageToCanvasBuffer(
+  document: PDFDocumentProxy,
+  pageNumber: number,
+  canvasDocument: Document,
+  maxWidth: number,
+  maxHeight: number,
+  zoom = INITIAL_ZOOM,
+): Promise<RenderedPage> {
   const page = await document.getPage(pageNumber);
   const baseViewport = page.getViewport({ scale: 1 });
   const devicePixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
@@ -92,22 +147,9 @@ export async function renderPageToCanvas(
     devicePixelRatio,
   );
   const viewport = page.getViewport({ scale: Math.max(metrics.pixelScale, 0.1) });
-  const context = canvas.getContext('2d');
-
-  if (!context) {
-    throw new Error('Could not create a canvas rendering context.');
-  }
-
-  // Render into a temporary canvas so the already-visible page stays on screen
-  // until the new high-resolution frame is complete.
-  const renderCanvas = canvas.ownerDocument.createElement('canvas');
+  const renderCanvas = canvasDocument.createElement('canvas');
   renderCanvas.width = Math.ceil(viewport.width);
   renderCanvas.height = Math.ceil(viewport.height);
   await page.render({ canvas: renderCanvas, viewport }).promise;
-  canvas.width = renderCanvas.width;
-  canvas.height = renderCanvas.height;
-  canvas.style.width = `${metrics.cssWidth}px`;
-  canvas.style.height = `${metrics.cssHeight}px`;
-  context.drawImage(renderCanvas, 0, 0);
-  return { width: metrics.cssWidth, height: metrics.cssHeight };
+  return { canvas: renderCanvas, width: metrics.cssWidth, height: metrics.cssHeight };
 }

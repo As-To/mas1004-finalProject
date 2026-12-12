@@ -51,9 +51,10 @@ type SwipeProgress =
 
 type ZoomProgress =
   | { phase: 'steadying'; steadyDistance: number; steadySinceMs: number }
-  | { phase: 'tracking'; baselineDistance: number };
+  | { phase: 'tracking'; baselineDistance: number }
+  | { phase: 'releasing'; baselineDistance: number };
 
-export type ZoomPhase = 'inactive' | 'steadying' | 'tracking';
+export type ZoomPhase = 'inactive' | 'steadying' | 'tracking' | 'releasing';
 
 type MoveProgress = {
   /** Smoothed position of the palm, in image heights. */
@@ -135,11 +136,19 @@ export class GestureRecognizer {
     const actions: GestureAction[] = [];
     if (this.current?.posture === 'pinch' && hand.posture !== 'pinch') {
       this.zoomReleaseSinceMs ??= timestampMs;
+      if (this.zoom?.phase === 'steadying' || this.zoom?.phase === 'tracking') {
+        this.zoom = this.zoom.phase === 'tracking'
+          ? { ...this.zoom, phase: 'releasing' }
+          : this.zoom;
+      }
       if (timestampMs - this.zoomReleaseSinceMs >= this.config.zoom.releasePostureMs) {
         this.cancelGestureInProgress();
       }
     } else if (hand.posture === 'pinch') {
       this.zoomReleaseSinceMs = null;
+      if (this.zoom?.phase === 'releasing') {
+        this.zoom = { ...this.zoom, phase: 'tracking' };
+      }
     }
     const postureIsCurrent = this.followPosture(hand.posture, timestampMs);
 

@@ -542,6 +542,86 @@ Pending manual check with a real camera and an open PDF.
 Decision:
 Pending the student's manual evaluation.
 
+## 2026-12-12 — Preserve the final zoom preview viewport
+
+Observation:
+The student reported that the final high-resolution rendering sometimes differed slightly from the last CSS-scaled view.
+
+Reason:
+Make the final rendering preserve the exact zoom level, visible area and targeted anchor shown at gesture release.
+
+Change:
+The gesture release now passes an immutable render snapshot containing the preview zoom, base zoom, anchor and actual pre-render book dimensions. Final scroll restoration uses the committed book dimensions and that snapshot rather than mutable gesture state.
+
+Checks:
+`npm test`: 16 test files, 226 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation with a real camera and an open PDF.
+
+Decision:
+Pending the student's manual evaluation.
+
+## 2026-12-12 — Keep CSS zoom visible during final rendering
+
+Observation:
+The student clarified that the CSS-scaled PDF should remain visible and usable while the sharper final rendering is prepared, including when a new zoom begins during that preparation.
+
+Reason:
+Remove the perceived rendering interruption without giving up high-resolution PDF output.
+
+Change:
+The existing CSS preview now remains mounted throughout background PDF.js rendering. The zoomed layout state changes only when both buffered pages are ready. Reader-change and zoom-gesture generations prevent an older render from restoring an obsolete anchor or clearing a newer preview.
+
+Checks:
+`npm test`: 16 test files, 226 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation with a real camera and an open PDF, including starting a second zoom while the first final render is pending.
+
+Decision:
+Pending the student's manual evaluation.
+
+## 2026-12-12 — Freeze zoom release and commit pages atomically
+
+Observation:
+The student reported a small unwanted zoom change while releasing the pinch and a visual jump when the final PDF rendering replaced the CSS preview.
+
+Reason:
+Keep the intended zoom value fixed during release and make the transition to the high-resolution rendering seamless.
+
+Change:
+Added a releasing phase that freezes the zoom preview during the posture-release grace period. Final PDF pages are now rendered into buffers together and committed after both pages are ready. Targeted anchor restoration uses the actual rendered book dimensions.
+
+Checks:
+`npm test`: 16 test files, 226 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation with a real camera and an open PDF.
+
+Decision:
+Pending the student's manual evaluation.
+
+## 2026-12-12 — Temporarily disable pointing movement
+
+Observation:
+The student requested that pointer gesture recognition be disabled temporarily.
+
+Reason:
+Stop raised-index-finger document movement while retaining visual fingertip tracking and the other controls.
+
+Change:
+Blocked only gesture-generated `move` actions in `src/main.ts`. The red fingertip overlay, pinch zoom, page turns, reset gesture and manual movement controls remain available.
+
+Checks:
+`npm test`: 16 test files, 225 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual confirmation that pointing no longer moves the document and the visual pointer remains visible.
+
+Decision:
+Pending the student's manual evaluation.
+
 ## 2026-12-12 — Clarify pinch activation and release
 
 Observation:
