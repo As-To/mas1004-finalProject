@@ -73,6 +73,11 @@ app.innerHTML = `
               </div>
             </div>
           </div>
+          <svg id="tracking-overlay" class="tracking-overlay" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true" hidden>
+            <line id="tracking-pinch-line" class="tracking-pinch-line" x1="0" y1="0" x2="0" y2="0" />
+            <circle id="tracking-thumb" class="tracking-point tracking-thumb" cx="0" cy="0" r="0.014" />
+            <circle id="tracking-index" class="tracking-point tracking-index" cx="0" cy="0" r="0.014" />
+          </svg>
         </div>
 
         <nav class="reader-controls" aria-label="Manual reading controls">
@@ -204,6 +209,10 @@ const debugToggle = document.querySelector<HTMLInputElement>('#debug-toggle');
 const gestureDebug = document.querySelector<HTMLPreElement>('#gesture-debug');
 const book = document.querySelector<HTMLDivElement>('#book');
 const bookShell = document.querySelector<HTMLDivElement>('.book-shell');
+const trackingOverlay = document.querySelector<SVGSVGElement>('#tracking-overlay');
+const trackingPinchLine = document.querySelector<SVGLineElement>('#tracking-pinch-line');
+const trackingThumb = document.querySelector<SVGCircleElement>('#tracking-thumb');
+const trackingIndex = document.querySelector<SVGCircleElement>('#tracking-index');
 const emptyState = document.querySelector<HTMLDivElement>('#book-empty-state');
 const pageElements = Array.from(document.querySelectorAll<HTMLElement>('.page'));
 const pageCanvases = [
@@ -290,6 +299,48 @@ function showEmptyState(message: string): void {
     canvas.width = 0;
     canvas.height = 0;
   }
+}
+
+function clearTrackingOverlay(): void {
+  trackingOverlay?.setAttribute('hidden', '');
+}
+
+/** Shows raw fingertip landmarks without depending on gesture recognition. */
+function updateTrackingOverlay(landmarks: readonly { x: number; y: number }[] | null): void {
+  if (
+    !trackingOverlay ||
+    !trackingPinchLine ||
+    !trackingThumb ||
+    !trackingIndex ||
+    !hasDocument(reader) ||
+    !landmarks ||
+    landmarks.length < 21
+  ) {
+    clearTrackingOverlay();
+    return;
+  }
+
+  const index = landmarks[8];
+  const thumb = landmarks[4];
+  if (![index.x, index.y, thumb.x, thumb.y].every(Number.isFinite)) {
+    clearTrackingOverlay();
+    return;
+  }
+
+  // The camera preview is mirrored, so the overlay follows the same left/right orientation.
+  const point = (landmark: { x: number; y: number }) => ({ x: 1 - landmark.x, y: landmark.y });
+  const indexPoint = point(index);
+  const thumbPoint = point(thumb);
+  trackingIndex.setAttribute('cx', String(indexPoint.x));
+  trackingIndex.setAttribute('cy', String(indexPoint.y));
+  trackingThumb.setAttribute('cx', String(thumbPoint.x));
+  trackingThumb.setAttribute('cy', String(thumbPoint.y));
+  trackingPinchLine.setAttribute('x1', String(thumbPoint.x));
+  trackingPinchLine.setAttribute('y1', String(thumbPoint.y));
+  trackingPinchLine.setAttribute('x2', String(indexPoint.x));
+  trackingPinchLine.setAttribute('y2', String(indexPoint.y));
+
+  trackingOverlay.removeAttribute('hidden');
 }
 
 async function renderCurrentPair(): Promise<void> {
@@ -604,6 +655,7 @@ function stopHandDetection(): void {
   gestureControl.reset();
   lastGestureAction = null;
   if (handDebugOverlay) clearHandDebug(handDebugOverlay);
+  clearTrackingOverlay();
   if (gestureDebug) gestureDebug.textContent = '';
 }
 
@@ -632,6 +684,7 @@ async function startHandDetection(): Promise<void> {
         const result = handLandmarker.detectForVideo(cameraVideo, now);
         const aspectRatio = cameraVideo.videoHeight > 0 ? cameraVideo.videoWidth / cameraVideo.videoHeight : undefined;
         const gestures = gestureControl.update(result.landmarks[0] ?? null, now, aspectRatio);
+        updateTrackingOverlay(result.landmarks[0] ?? null);
         for (const outcome of gestures.outcomes) {
           lastGestureAction = { action: outcome.action, timeMs: now, ignoredBecause: outcome.ignoredBecause };
         }

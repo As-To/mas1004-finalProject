@@ -522,6 +522,46 @@ Done:
 - The repository contains the source, the tests, the lock file and the hand model. `.gitignore` excludes `node_modules`, `dist`, PDFs and media files. No webcam recording or personal document was added.
 - All tests were run again (see Step 14).
 
+## 2026-12-12 — Add finger-tracking feedback overlay
+
+Observation:
+Pending. The student requested visual feedback to evaluate finger tracking.
+
+Reason:
+Show where the application sees the index fingertip while pointing, and show the thumb/index relationship during the existing zoom posture.
+
+Change:
+Added a non-interactive SVG overlay over the PDF reading area. It shows a red index-fingertip pointer for the existing `pointing` posture, and red thumb/index points connected by a line for the existing `pinch` posture. The overlay uses the same mirrored horizontal orientation as the camera preview and does not change gesture recognition or reader actions.
+
+Checks:
+`npm test`: 16 test files, 223 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual check with a real camera and an open PDF.
+
+Decision:
+Pending the student's manual evaluation.
+
+## 2026-12-12 — Make fingertip feedback independent
+
+Observation:
+The student requested that tracking feedback remain visible even when a gesture or posture is not recognised.
+
+Reason:
+Evaluate the spatial tracking itself before tuning targeted and smoother zoom behaviour.
+
+Change:
+The PDF overlay now uses raw hand landmarks whenever a hand is detected. It continuously shows the index fingertip in red, the thumb in blue, the index fingertip in blue, and a blue line connecting the thumb and index. It no longer checks the recognised posture.
+
+Checks:
+`npm test`: 16 test files, 223 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation with a real camera and an open PDF.
+
+Decision:
+Pending the student's manual evaluation.
+
 Not done:
 - This log does not yet contain the student's observations and decisions (Steps 12 and 13).
 - The final version is not on the main branch of `As-To/mas1004-finalProject`. The account used for this work can only read that repository. On 2026-12-04 the branch `jdasam/fable-one-shot` was pushed to the fork `jdasam/mas1004-finalProject` and proposed as pull request 2: https://github.com/As-To/mas1004-finalProject/pull/2
