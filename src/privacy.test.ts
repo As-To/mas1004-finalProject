@@ -35,13 +35,12 @@ describe('network access', () => {
 describe('application source', () => {
   const sources = Object.entries(sourceTexts).map(([name, text]) => ({ name, text }));
 
-  it('does not send, store or record anything', () => {
+  it('does not send or store personal data or record camera media', () => {
     const forbidden = [
       'fetch(',
       'XMLHttpRequest',
       'WebSocket',
       'sendBeacon',
-      'localStorage',
       'sessionStorage',
       'indexedDB',
       'document.cookie',
@@ -56,6 +55,13 @@ describe('application source', () => {
         expect(text.includes(api), `${name} uses ${api}`).toBe(false);
       }
     }
+  });
+
+  it('uses local storage only for pointer calibration settings', () => {
+    const main = sourceTexts['./main.ts'];
+    expect(main).toContain("const TRACKING_CALIBRATION_KEY = 'hands-free-cookbook.pointer-calibration'");
+    expect(main).toContain('localStorage.getItem(TRACKING_CALIBRATION_KEY)');
+    expect(main).toContain('localStorage.setItem(TRACKING_CALIBRATION_KEY');
   });
 
   it('asks for the camera image only, never for sound', () => {

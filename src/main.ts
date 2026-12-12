@@ -159,6 +159,14 @@ app.innerHTML = `
             <button id="camera-toggle" class="secondary-button full-width" type="button">Enable camera</button>
 
             <label class="debug-toggle"><input id="debug-toggle" type="checkbox" /> Debug mode</label>
+            <fieldset id="tracking-calibration" class="tracking-calibration" hidden>
+              <legend>Pointer calibration</legend>
+              <label><span>Horizontal sensitivity <output id="horizontal-sensitivity-value"></output></span><input id="horizontal-sensitivity" type="range" min="0.5" max="3" step="0.05" /></label>
+              <label><span>Vertical sensitivity <output id="vertical-sensitivity-value"></output></span><input id="vertical-sensitivity" type="range" min="0.5" max="3" step="0.05" /></label>
+              <label><span>Horizontal offset <output id="horizontal-offset-value"></output></span><input id="horizontal-offset" type="range" min="-0.5" max="0.5" step="0.01" /></label>
+              <label><span>Vertical offset <output id="vertical-offset-value"></output></span><input id="vertical-offset" type="range" min="-0.5" max="0.5" step="0.01" /></label>
+              <button id="reset-tracking-calibration" class="secondary-button full-width" type="button">Reset calibration</button>
+            </fieldset>
           </div>
           <pre id="gesture-debug" class="gesture-debug-readout" hidden></pre>
         </section>
@@ -206,6 +214,8 @@ const cameraToggle = document.querySelector<HTMLButtonElement>('#camera-toggle')
 const cameraStatus = document.querySelector<HTMLSpanElement>('.camera-status');
 const handDebugOverlay = document.querySelector<HTMLCanvasElement>('#hand-debug-overlay');
 const debugToggle = document.querySelector<HTMLInputElement>('#debug-toggle');
+const trackingCalibration = document.querySelector<HTMLFieldSetElement>('#tracking-calibration');
+const resetTrackingCalibration = document.querySelector<HTMLButtonElement>('#reset-tracking-calibration');
 const gestureDebug = document.querySelector<HTMLPreElement>('#gesture-debug');
 const book = document.querySelector<HTMLDivElement>('#book');
 const bookShell = document.querySelector<HTMLDivElement>('.book-shell');
@@ -219,6 +229,37 @@ const pageCanvases = [
   document.querySelector<HTMLCanvasElement>('#page-canvas-one'),
   document.querySelector<HTMLCanvasElement>('#page-canvas-two'),
 ];
+
+type TrackingCalibration = {
+  horizontalSensitivity: number;
+  verticalSensitivity: number;
+  horizontalOffset: number;
+  verticalOffset: number;
+};
+
+const DEFAULT_TRACKING_CALIBRATION: TrackingCalibration = {
+  horizontalSensitivity: 2.25,
+  verticalSensitivity: 1.3,
+  horizontalOffset: 0,
+  verticalOffset: -0.45,
+};
+const TRACKING_CALIBRATION_KEY = 'hands-free-cookbook.pointer-calibration';
+/** Visual-only smoothing: higher values follow faster, lower values reduce jitter more. */
+const TRACKING_SMOOTHING = 0.4;
+let trackingCalibrationValues = loadTrackingCalibration();
+
+const trackingCalibrationInputs = {
+  horizontalSensitivity: document.querySelector<HTMLInputElement>('#horizontal-sensitivity'),
+  verticalSensitivity: document.querySelector<HTMLInputElement>('#vertical-sensitivity'),
+  horizontalOffset: document.querySelector<HTMLInputElement>('#horizontal-offset'),
+  verticalOffset: document.querySelector<HTMLInputElement>('#vertical-offset'),
+};
+const trackingCalibrationOutputs = {
+  horizontalSensitivity: document.querySelector<HTMLOutputElement>('#horizontal-sensitivity-value'),
+  verticalSensitivity: document.querySelector<HTMLOutputElement>('#vertical-sensitivity-value'),
+  horizontalOffset: document.querySelector<HTMLOutputElement>('#horizontal-offset-value'),
+  verticalOffset: document.querySelector<HTMLOutputElement>('#vertical-offset-value'),
+};
 
 /** How far one click on a movement button moves the zoomed document, in pixels. */
 const MANUAL_MOVE_PIXELS = 180;
@@ -301,8 +342,72 @@ function showEmptyState(message: string): void {
   }
 }
 
+function loadTrackingCalibration(): TrackingCalibration {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TRACKING_CALIBRATION_KEY) ?? 'null') as Partial<TrackingCalibration> | null;
+    return {
+      horizontalSensitivity: boundedOrDefault(saved?.horizontalSensitivity, 0.5, 3, DEFAULT_TRACKING_CALIBRATION.horizontalSensitivity),
+      verticalSensitivity: boundedOrDefault(saved?.verticalSensitivity, 0.5, 3, DEFAULT_TRACKING_CALIBRATION.verticalSensitivity),
+      horizontalOffset: boundedOrDefault(saved?.horizontalOffset, -0.5, 0.5, DEFAULT_TRACKING_CALIBRATION.horizontalOffset),
+      verticalOffset: boundedOrDefault(saved?.verticalOffset, -0.5, 0.5, DEFAULT_TRACKING_CALIBRATION.verticalOffset),
+    };
+  } catch {
+    return { ...DEFAULT_TRACKING_CALIBRATION };
+  }
+}
+
+function finiteOrDefault(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function boundedOrDefault(value: number | undefined, minimum: number, maximum: number, fallback: number): number {
+  return Math.min(Math.max(finiteOrDefault(value, fallback), minimum), maximum);
+}
+
+function saveTrackingCalibration(): void {
+  try {
+    localStorage.setItem(TRACKING_CALIBRATION_KEY, JSON.stringify(trackingCalibrationValues));
+  } catch {
+    // Calibration still works for this session if storage is unavailable.
+  }
+}
+
+function updateTrackingCalibrationControls(): void {
+  for (const key of Object.keys(trackingCalibrationInputs) as (keyof TrackingCalibration)[]) {
+    const input = trackingCalibrationInputs[key];
+    const output = trackingCalibrationOutputs[key];
+    if (input) input.value = String(trackingCalibrationValues[key]);
+    if (output) output.textContent = key.endsWith('Sensitivity')
+      ? `${trackingCalibrationValues[key].toFixed(2)}×`
+      : trackingCalibrationValues[key].toFixed(2);
+  }
+}
+
+function updateTrackingCalibrationValue(key: keyof TrackingCalibration): void {
+  const input = trackingCalibrationInputs[key];
+  if (!input) return;
+  trackingCalibrationValues[key] = Number(input.value);
+  saveTrackingCalibration();
+  updateTrackingCalibrationControls();
+}
+
+function clampUnit(value: number): number {
+  return Math.min(Math.max(value, 0), 1);
+}
+
+type TrackingPoint = { x: number; y: number };
+let smoothedTrackingPoints: { thumb: TrackingPoint; index: TrackingPoint } | null = null;
+
+function smoothTrackingPoint(previous: TrackingPoint, target: TrackingPoint): TrackingPoint {
+  return {
+    x: previous.x + (target.x - previous.x) * TRACKING_SMOOTHING,
+    y: previous.y + (target.y - previous.y) * TRACKING_SMOOTHING,
+  };
+}
+
 function clearTrackingOverlay(): void {
   trackingOverlay?.setAttribute('hidden', '');
+  smoothedTrackingPoints = null;
 }
 
 /** Shows raw fingertip landmarks without depending on gesture recognition. */
@@ -327,18 +432,29 @@ function updateTrackingOverlay(landmarks: readonly { x: number; y: number }[] | 
     return;
   }
 
-  // The camera preview is mirrored, so the overlay follows the same left/right orientation.
-  const point = (landmark: { x: number; y: number }) => ({ x: 1 - landmark.x, y: landmark.y });
+  // The camera preview is mirrored, so both fingertips use the same left/right orientation.
+  const point = (landmark: { x: number; y: number }) => ({
+    x: clampUnit(0.5 + ((1 - landmark.x) - 0.5) * trackingCalibrationValues.horizontalSensitivity + trackingCalibrationValues.horizontalOffset),
+    y: clampUnit(0.5 + (landmark.y - 0.5) * trackingCalibrationValues.verticalSensitivity + trackingCalibrationValues.verticalOffset),
+  });
   const indexPoint = point(index);
   const thumbPoint = point(thumb);
-  trackingIndex.setAttribute('cx', String(indexPoint.x));
-  trackingIndex.setAttribute('cy', String(indexPoint.y));
-  trackingThumb.setAttribute('cx', String(thumbPoint.x));
-  trackingThumb.setAttribute('cy', String(thumbPoint.y));
-  trackingPinchLine.setAttribute('x1', String(thumbPoint.x));
-  trackingPinchLine.setAttribute('y1', String(thumbPoint.y));
-  trackingPinchLine.setAttribute('x2', String(indexPoint.x));
-  trackingPinchLine.setAttribute('y2', String(indexPoint.y));
+  smoothedTrackingPoints = smoothedTrackingPoints
+    ? {
+        index: smoothTrackingPoint(smoothedTrackingPoints.index, indexPoint),
+        thumb: smoothTrackingPoint(smoothedTrackingPoints.thumb, thumbPoint),
+      }
+    : { index: indexPoint, thumb: thumbPoint };
+  const smoothedIndexPoint = smoothedTrackingPoints.index;
+  const smoothedThumbPoint = smoothedTrackingPoints.thumb;
+  trackingIndex.setAttribute('cx', String(smoothedIndexPoint.x));
+  trackingIndex.setAttribute('cy', String(smoothedIndexPoint.y));
+  trackingThumb.setAttribute('cx', String(smoothedThumbPoint.x));
+  trackingThumb.setAttribute('cy', String(smoothedThumbPoint.y));
+  trackingPinchLine.setAttribute('x1', String(smoothedThumbPoint.x));
+  trackingPinchLine.setAttribute('y1', String(smoothedThumbPoint.y));
+  trackingPinchLine.setAttribute('x2', String(smoothedIndexPoint.x));
+  trackingPinchLine.setAttribute('y2', String(smoothedIndexPoint.y));
 
   trackingOverlay.removeAttribute('hidden');
 }
@@ -750,9 +866,20 @@ cameraToggle?.addEventListener('click', () => {
 
 debugToggle?.addEventListener('change', () => {
   if (handDebugOverlay) handDebugOverlay.hidden = !debugToggle.checked;
+  if (trackingCalibration) trackingCalibration.hidden = !debugToggle.checked;
   if (gestureDebug) gestureDebug.hidden = !debugToggle.checked;
   if (!debugToggle.checked && handDebugOverlay) clearHandDebug(handDebugOverlay);
 });
+
+for (const key of Object.keys(trackingCalibrationInputs) as (keyof TrackingCalibration)[]) {
+  trackingCalibrationInputs[key]?.addEventListener('input', () => updateTrackingCalibrationValue(key));
+}
+resetTrackingCalibration?.addEventListener('click', () => {
+  trackingCalibrationValues = { ...DEFAULT_TRACKING_CALIBRATION };
+  saveTrackingCalibration();
+  updateTrackingCalibrationControls();
+});
+updateTrackingCalibrationControls();
 
 window.addEventListener('beforeunload', () => {
   stopHandDetection();

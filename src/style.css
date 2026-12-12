@@ -175,6 +175,13 @@ h2 {
 .camera-placeholder-icon { color: #fb923c; font-size: 2rem; }
 .gesture-debug-readout { margin: 0.6rem 0 0; padding: 0.55rem; color: #fed7aa; background: #1c1917; border-radius: 0.45rem; font: 0.66rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .gesture-debug-readout[hidden], .gesture-debug-readout:empty { display: none; }
+.tracking-calibration { display: grid; gap: 0.55rem; margin: 0.7rem 0 0; padding: 0.65rem; border: 1px solid #57534e; border-radius: 0.5rem; color: #fed7aa; }
+.tracking-calibration[hidden] { display: none; }
+.tracking-calibration legend { padding: 0 0.25rem; color: #fdba74; font-size: 0.72rem; font-weight: 750; }
+.tracking-calibration label { display: grid; gap: 0.2rem; font-size: 0.68rem; }
+.tracking-calibration label span { display: flex; justify-content: space-between; gap: 0.5rem; }
+.tracking-calibration output { color: #fff; font-variant-numeric: tabular-nums; }
+.tracking-calibration input[type='range'] { width: 100%; accent-color: #fb923c; }
 .full-width { width: 100%; }
 .privacy-note { display: flex; gap: 0.6rem; padding: 0.85rem 1rem; color: var(--muted); background: transparent; box-shadow: none; }
 .privacy-note span { color: var(--orange); }

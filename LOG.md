@@ -542,6 +542,66 @@ Pending manual check with a real camera and an open PDF.
 Decision:
 Pending the student's manual evaluation.
 
+## 2026-12-12 — Set pointer calibration defaults
+
+Observation:
+The student supplied preferred calibration values from interactive testing.
+
+Reason:
+Use the tested pointer mapping as the default while retaining adjustable controls.
+
+Change:
+Set the source defaults to horizontal sensitivity `2.25`, vertical sensitivity `1.3`, horizontal offset `0`, and vertical offset `-0.45`.
+
+Checks:
+`npm test`: 16 test files, 224 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending confirmation that the default mapping is correct in a fresh browser storage state.
+
+Decision:
+Pending the student's manual evaluation.
+
+## 2026-12-12 — Smooth fingertip tracking
+
+Observation:
+The student reported that the fingertip pointers jittered while the fingers were stationary.
+
+Reason:
+Make the visual tracking steadier while retaining responsive movement, without changing gesture recognition or zoom behaviour.
+
+Change:
+Applied a visual-only exponential smoothing filter to the calibrated thumb and index positions. The same smoothed positions drive both fingertip markers and the connecting line. Smoothing resets when tracking is lost.
+
+Checks:
+`npm test`: 16 test files, 224 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation with a real camera and an open PDF.
+
+Decision:
+Pending the student's manual evaluation.
+
+## 2026-12-12 — Add pointer calibration controls
+
+Observation:
+The student reported that the pointer needed excessive hand movement, was offset from the intended target, and could not reach some PDF areas.
+
+Reason:
+Adjust the visual fingertip mapping interactively without changing gesture recognition or zoom behaviour.
+
+Change:
+Added a debug-only calibration panel with horizontal and vertical sensitivity, horizontal and vertical offset sliders, and a reset button. Changes apply immediately to both fingertips and their connecting line. Calibration values are saved locally under a dedicated settings key and remain active when Debug mode is hidden. The thumb/index line is always rendered from raw detected landmarks, independent of posture recognition.
+
+Checks:
+`npm test`: 16 test files, 224 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation with a real camera and an open PDF.
+
+Decision:
+Pending the student's manual evaluation.
+
 ## 2026-12-12 — Make fingertip feedback independent
 
 Observation:
