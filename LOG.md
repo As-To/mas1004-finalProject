@@ -666,3 +666,23 @@ Not done:
 - This log does not yet contain the student's observations and decisions (Steps 12 and 13).
 - The final version is not on the main branch of `As-To/mas1004-finalProject`. The account used for this work can only read that repository. On 2026-12-04 the branch `jdasam/fable-one-shot` was pushed to the fork `jdasam/mas1004-finalProject` and proposed as pull request 2: https://github.com/As-To/mas1004-finalProject/pull/2
 
+## 2026-12-12 — Continuous gesture zoom preview
+
+Observation:
+The student reported that discrete zoom actions made the PDF disappear and reappear, and that small finger movements triggered zoom too easily.
+
+Reason:
+Provide proportional, continuous zoom while preserving targeted zooming and direction switching.
+
+Change:
+The pinch recognizer now exposes a smoothed tracking phase and distance instead of emitting repeated discrete zoom actions. The reader applies a configurable deadband, sensitivity and preview smoothing to a CSS scale of the existing rendered pages. The exact zoom is committed once when the gesture ends, followed by one high-resolution PDF.js render. PDF pages now render into temporary canvases before replacing the visible canvas so completed content remains visible during redraw.
+
+Checks:
+`npm test`: 16 test files, 225 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation of proportional zoom, direction switching and targeted anchor stability.
+
+Decision:
+Pending the student's manual evaluation.
+

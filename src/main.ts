@@ -26,6 +26,7 @@ import {
   drawHandDebug,
 } from './handDetection';
 import { GestureControl } from './gestureControl';
+import { GESTURE_CONFIG } from './gestureConfig';
 import { formatGestureDebug, type RecognisedAction } from './gestureDebug';
 import type { HandLandmarker } from '@mediapipe/tasks-vision';
 
@@ -398,7 +399,9 @@ function clampUnit(value: number): number {
 type TrackingPoint = { x: number; y: number };
 let smoothedTrackingPoints: { thumb: TrackingPoint; index: TrackingPoint } | null = null;
 type ZoomAnchor = TrackingPoint & { contentX: number; contentY: number; zoom: number };
+type ZoomPreview = { anchor: ZoomAnchor; baseZoom: number; baselineDistance: number; zoom: number };
 let zoomAnchor: ZoomAnchor | null = null;
+let zoomPreview: ZoomPreview | null = null;
 let lastGesturePosture = 'no-hand';
 
 function smoothTrackingPoint(previous: TrackingPoint, target: TrackingPoint): TrackingPoint {
@@ -493,6 +496,65 @@ function restoreZoomAnchor(anchor: ZoomAnchor): void {
     ),
     behavior: 'auto',
   });
+}
+
+function clearZoomPreviewVisual(): void {
+  if (book) {
+    book.style.transform = '';
+    book.style.transformOrigin = '';
+  }
+  updateNavigationState();
+}
+
+function cancelZoomPreview(): void {
+  zoomPreview = null;
+  clearZoomPreviewVisual();
+}
+
+function updateZoomPreview(zoomPhase: string | undefined, pinchDistance: number | null): void {
+  if (zoomPhase !== 'tracking' || pinchDistance === null || !book) {
+    if (zoomPreview) finishZoomPreview();
+    return;
+  }
+
+  if (!zoomPreview) {
+    if (!zoomAnchor) captureZoomAnchor();
+    if (!zoomAnchor) return;
+    zoomPreview = {
+      anchor: { ...zoomAnchor },
+      baseZoom: reader.zoom,
+      baselineDistance: pinchDistance,
+      zoom: reader.zoom,
+    };
+  }
+
+  const config = GESTURE_CONFIG.zoom;
+  const change = pinchDistance - zoomPreview.baselineDistance;
+  const effectiveChange = Math.abs(change) <= config.previewDeadband
+    ? 0
+    : change - Math.sign(change) * config.previewDeadband;
+  const targetZoom = Math.min(
+    Math.max(zoomPreview.baseZoom + effectiveChange * config.previewSensitivity, MIN_ZOOM),
+    MAX_ZOOM,
+  );
+  zoomPreview.zoom += (targetZoom - zoomPreview.zoom) * config.previewSmoothing;
+
+  const scale = zoomPreview.zoom / zoomPreview.baseZoom;
+  book.style.transformOrigin = `${zoomPreview.anchor.contentX}px ${zoomPreview.anchor.contentY}px`;
+  book.style.transform = `scale(${scale})`;
+  if (zoomReadout) zoomReadout.textContent = `${Math.round(zoomPreview.zoom * 100)}%`;
+}
+
+function finishZoomPreview(): void {
+  const preview = zoomPreview;
+  if (!preview) return;
+  zoomPreview = null;
+
+  if (Math.abs(preview.zoom - reader.zoom) < 0.001) {
+    clearZoomPreviewVisual();
+    return;
+  }
+  dispatch({ type: 'set-zoom', zoom: preview.zoom }, 'gesture');
 }
 
 async function renderCurrentPair(): Promise<void> {
@@ -610,6 +672,7 @@ function dispatch(action: ReaderAction, source: 'manual' | 'gesture' = 'manual')
       if (zoomChanged) {
         if (anchorForRender) restoreZoomAnchor(anchorForRender);
         else bookShell?.scrollTo({ left: 0, top: 0 });
+        if (anchorForRender && !zoomPreview) clearZoomPreviewVisual();
       }
     });
   }
@@ -727,6 +790,7 @@ function setClosedDocumentInterface(): void {
   if (documentMessage) documentMessage.textContent = 'PDF files are processed locally in this browser.';
   showEmptyState('Import a PDF to begin reading');
   zoomAnchor = null;
+  cancelZoomPreview();
   updateNavigationState();
 }
 
@@ -744,6 +808,7 @@ fileInput?.addEventListener('change', async () => {
     // A gesture started on the previous document must not act on the new one.
     gestureControl.reset();
     zoomAnchor = null;
+    cancelZoomPreview();
     lastGesturePosture = 'no-hand';
     resetSearch();
     setOpenDocumentInterface(file.name, document.pdf.numPages);
@@ -761,6 +826,7 @@ closeButton?.addEventListener('click', async () => {
   reader = NO_DOCUMENT;
   gestureControl.reset();
   zoomAnchor = null;
+  cancelZoomPreview();
   lastGesturePosture = 'no-hand';
   await documentManager.close();
   resetSearch();
@@ -815,6 +881,7 @@ function stopHandDetection(): void {
   // Disabling the camera cancels any gesture in progress.
   gestureControl.reset();
   zoomAnchor = null;
+  cancelZoomPreview();
   lastGesturePosture = 'no-hand';
   lastGestureAction = null;
   if (handDebugOverlay) clearHandDebug(handDebugOverlay);
@@ -849,6 +916,7 @@ async function startHandDetection(): Promise<void> {
         updateTrackingOverlay(result.landmarks[0] ?? null);
         const gestures = gestureControl.update(result.landmarks[0] ?? null, now, aspectRatio);
         if (gestures.debug.posture === 'pinch' && lastGesturePosture !== 'pinch') captureZoomAnchor();
+        updateZoomPreview(gestures.debug.zoomPhase, gestures.debug.pinchDistance);
         lastGesturePosture = gestures.debug.posture;
         for (const outcome of gestures.outcomes) {
           lastGestureAction = { action: outcome.action, timeMs: now, ignoredBecause: outcome.ignoredBecause };

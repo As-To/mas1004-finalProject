@@ -173,17 +173,17 @@ describe('gestures control the reader', () => {
     const reader = new TestReader(4);
 
     reader.zoomIn(0.5);
-    expect(reader.state.zoom).toBe(INITIAL_ZOOM + 2 * ZOOM_STEP);
+    expect(reader.state.zoom).toBe(INITIAL_ZOOM);
 
     reader.zoomOut(0.7);
-    expect(reader.state.zoom).toBe(INITIAL_ZOOM + ZOOM_STEP);
+    expect(reader.state.zoom).toBe(INITIAL_ZOOM);
   });
 
   it('keeps the zoom within its limits however often the gesture is repeated', () => {
     const reader = new TestReader(4);
 
     for (let repeat = 0; repeat < 4; repeat += 1) reader.zoomIn(1);
-    expect(reader.state.zoom).toBe(MAX_ZOOM);
+    expect(reader.state.zoom).toBe(INITIAL_ZOOM);
 
     for (let repeat = 0; repeat < 4; repeat += 1) reader.zoomOut(0);
     expect(reader.state.zoom).toBe(INITIAL_ZOOM);
@@ -191,7 +191,7 @@ describe('gestures control the reader', () => {
 
   it('moves the zoomed document with the raised index finger', () => {
     const reader = new TestReader(4);
-    reader.zoomIn(0.5);
+    reader.dispatch({ type: 'set-zoom', zoom: 1.5 });
 
     reader.pointAndMove({ x: MIDDLE.x - 0.15, y: MIDDLE.y + 0.2 });
 
@@ -201,7 +201,7 @@ describe('gestures control the reader', () => {
 
   it('restores the initial view with a held V sign', () => {
     const reader = new TestReader(4);
-    reader.zoomIn(1);
+    reader.dispatch({ type: 'set-zoom', zoom: 1.5 });
     expect(reader.state.zoom).toBeGreaterThan(INITIAL_ZOOM);
 
     reader.holdVSign();
@@ -213,10 +213,10 @@ describe('gestures control the reader', () => {
     const reader = new TestReader(8);
 
     reader.swipe(MIDDLE, STUDENT_LEFT);
-    reader.zoomIn(0.5);
+    reader.dispatch({ type: 'set-zoom', zoom: 1.5 });
     reader.swipe(MIDDLE, STUDENT_LEFT);
 
-    expect(reader.state).toEqual({ totalPages: 8, currentPage: 5, zoom: INITIAL_ZOOM + 2 * ZOOM_STEP });
+    expect(reader.state).toEqual({ totalPages: 8, currentPage: 5, zoom: 1.5 });
   });
 });
 
@@ -358,9 +358,9 @@ describe('manual controls and gestures together', () => {
     reader.dispatch({ type: 'previous-pages' });
     expect(reader.state.currentPage).toBe(5);
 
-    reader.zoomIn(0.5);
+    reader.dispatch({ type: 'set-zoom', zoom: 1.5 });
     reader.dispatch({ type: 'zoom-in' });
-    expect(reader.state.zoom).toBe(INITIAL_ZOOM + 3 * ZOOM_STEP);
+    expect(reader.state.zoom).toBe(1.75);
 
     reader.holdVSign();
     expect(reader.state.zoom).toBe(INITIAL_ZOOM);
@@ -380,11 +380,9 @@ describe('manual controls and gestures together', () => {
   it('send exactly the same actions', () => {
     const byGesture = new TestReader(10);
     byGesture.swipe(MIDDLE, STUDENT_LEFT);
-    byGesture.zoomIn(0.3);
 
     const byHand = new TestReader(10);
     byHand.dispatch({ type: 'next-pages' });
-    byHand.dispatch({ type: 'zoom-in' });
 
     expect(byGesture.received).toEqual(byHand.received);
     expect(byGesture.state).toEqual(byHand.state);

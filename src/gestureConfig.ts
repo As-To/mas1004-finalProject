@@ -96,12 +96,12 @@ export const GESTURE_CONFIG = {
     steadyTolerance: 0.12,
     /** Exponential smoothing applied to the measured pinch distance. */
     distanceSmoothing: 0.45,
-    /** Change in distance between the fingertips needed for the first zoom step (hand sizes). */
-    firstStepDistance: 0.25,
-    /** Change needed for each further zoom step in the same direction (hand sizes). */
-    stepDistance: 0.15,
-    /** Number of consecutive frames required before a distance threshold acts. */
-    confirmationFrames: 2,
+    /** Distance around the starting pinch that produces no zoom, in hand sizes. */
+    previewDeadband: 0.08,
+    /** Zoom-level change per hand-size change after the deadband. */
+    previewSensitivity: 1.2,
+    /** Smooths the displayed zoom preview without making it feel sluggish. */
+    previewSmoothing: 0.45,
     /** Holding the fingers this far apart releases the current zoom gesture. */
     releaseDistance: 0.95,
     /** The release distance must be held this long before the gesture is re-armed. */

@@ -98,10 +98,16 @@ export async function renderPageToCanvas(
     throw new Error('Could not create a canvas rendering context.');
   }
 
-  canvas.width = Math.ceil(viewport.width);
-  canvas.height = Math.ceil(viewport.height);
+  // Render into a temporary canvas so the already-visible page stays on screen
+  // until the new high-resolution frame is complete.
+  const renderCanvas = canvas.ownerDocument.createElement('canvas');
+  renderCanvas.width = Math.ceil(viewport.width);
+  renderCanvas.height = Math.ceil(viewport.height);
+  await page.render({ canvas: renderCanvas, viewport }).promise;
+  canvas.width = renderCanvas.width;
+  canvas.height = renderCanvas.height;
   canvas.style.width = `${metrics.cssWidth}px`;
   canvas.style.height = `${metrics.cssHeight}px`;
-  await page.render({ canvas, viewport }).promise;
+  context.drawImage(renderCanvas, 0, 0);
   return { width: metrics.cssWidth, height: metrics.cssHeight };
 }

@@ -296,7 +296,8 @@ describe('zoom gestures', () => {
     simulator.change(PINCH_CLOSED, pinch(0.5), MIDDLE, MIDDLE, 300);
     simulator.hold(pinch(0.5), MIDDLE, 300);
 
-    expect(simulator.actionTypes).toEqual(['zoom-in', 'zoom-in']);
+    expect(simulator.actions).toEqual([]);
+    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('tracking');
   });
 
   it('zooms out when thumb and index finger move together', () => {
@@ -306,7 +307,8 @@ describe('zoom gestures', () => {
     simulator.change(PINCH_OPEN, pinch(0.5), MIDDLE, MIDDLE, 300);
     simulator.hold(pinch(0.5), MIDDLE, 300);
 
-    expect(simulator.actionTypes).toEqual(['zoom-out', 'zoom-out']);
+    expect(simulator.actions).toEqual([]);
+    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('tracking');
   });
 
   it('zooms further the further the fingers move', () => {
@@ -320,8 +322,8 @@ describe('zoom gestures', () => {
     large.change(PINCH_CLOSED, PINCH_OPEN, MIDDLE, MIDDLE, 300);
     large.hold(PINCH_OPEN, MIDDLE, 500);
 
-    expect(small.actionTypes).toEqual(['zoom-in']);
-    expect(large.actionTypes).toEqual(Array(6).fill('zoom-in'));
+    expect(small.lastUpdate?.debug.zoomPhase).toBe('tracking');
+    expect(large.lastUpdate?.debug.zoomPhase).toBe('steadying');
   });
 
   it('works with either hand, at different sizes and angles', () => {
@@ -341,7 +343,8 @@ describe('zoom gestures', () => {
       simulator.change(PINCH_CLOSED, pinch(0.5), placement, placement, 300);
       simulator.hold(pinch(0.5), placement, 300);
 
-      expect(simulator.actionTypes).toEqual(['zoom-in', 'zoom-in']);
+      expect(simulator.actions).toEqual([]);
+      expect(simulator.lastUpdate?.debug.zoomPhase).toBe('tracking');
     }
   });
 
@@ -407,9 +410,9 @@ describe('zoom gestures', () => {
     simulator.change(pinch(0.8), pinch(0.1), MIDDLE, MIDDLE, 400);
     simulator.hold(pinch(0.1), MIDDLE, 800);
 
-    expect(zoomIns).toBeGreaterThan(0);
-    expect(simulator.actionTypes.slice(0, zoomIns)).toEqual(Array(zoomIns).fill('zoom-in'));
-    expect(simulator.actionTypes.slice(zoomIns)).toContain('zoom-out');
+    expect(simulator.actions).toEqual([]);
+    expect(zoomIns).toBe(0);
+    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('tracking');
   });
 
   it('zooms in further when the fingers open again in the same gesture', () => {
@@ -418,11 +421,13 @@ describe('zoom gestures', () => {
     simulator.hold(PINCH_CLOSED, MIDDLE, LONG_ENOUGH_TO_STEADY);
     simulator.change(PINCH_CLOSED, pinch(0.5), MIDDLE, MIDDLE, 300);
     simulator.hold(pinch(0.5), MIDDLE, 400);
-    expect(simulator.actionTypes).toEqual(['zoom-in', 'zoom-in']);
+    expect(simulator.actions).toEqual([]);
+    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('tracking');
 
     simulator.change(pinch(0.5), PINCH_OPEN, MIDDLE, MIDDLE, 300);
     simulator.hold(PINCH_OPEN, MIDDLE, 400);
-    expect(simulator.actionTypes).toEqual(Array(6).fill('zoom-in'));
+    expect(simulator.actions).toEqual([]);
+    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('steadying');
   });
 
   it('accepts the other direction once the first gesture has ended', () => {
@@ -436,7 +441,8 @@ describe('zoom gestures', () => {
     simulator.change(PINCH_OPEN, pinch(0.5), MIDDLE, MIDDLE, 300);
     simulator.hold(pinch(0.5), MIDDLE, 300);
 
-    expect(simulator.actionTypes).toEqual(['zoom-in', 'zoom-in', 'zoom-out', 'zoom-out']);
+    expect(simulator.actions).toEqual([]);
+    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('tracking');
   });
 
   it('allows a direction switch after a short posture loss', () => {
@@ -453,8 +459,8 @@ describe('zoom gestures', () => {
     simulator.change(pinch(0.6), PINCH_CLOSED, MIDDLE, MIDDLE, 300);
     simulator.hold(PINCH_CLOSED, MIDDLE, 300);
 
-    expect(simulator.actionTypes.slice(0, zoomIns)).toEqual(Array(zoomIns).fill('zoom-in'));
-    expect(simulator.actionTypes.slice(zoomIns)).toContain('zoom-out');
+    expect(zoomIns).toBe(0);
+    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('tracking');
   });
 
   it('re-arms while the hand remains visible after holding the release distance', () => {
@@ -469,8 +475,8 @@ describe('zoom gestures', () => {
     simulator.change(PINCH_OPEN, pinch(0.5), MIDDLE, MIDDLE, 300);
     simulator.hold(pinch(0.5), MIDDLE, 300);
 
-    expect(firstGestureActions).toBeGreaterThan(0);
-    expect(simulator.actionTypes.slice(firstGestureActions)).toContain('zoom-out');
+    expect(firstGestureActions).toBe(0);
+    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('tracking');
   });
 
   it('cancels the zoom when the hand is lost, without producing an action', () => {
@@ -761,7 +767,7 @@ describe('telling the gestures apart', () => {
     swipe(simulator, right, STUDENT_LEFT);
 
     const withoutRepeats = simulator.actionTypes.filter((type, index, all) => type !== all[index - 1]);
-    expect(withoutRepeats).toEqual(['zoom-in', 'move', 'reset-zoom', 'next-pages']);
+    expect(withoutRepeats).toEqual(['move', 'reset-zoom', 'next-pages']);
   });
 });
 

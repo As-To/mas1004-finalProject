@@ -25,6 +25,7 @@ export type ReaderAction =
   | { type: 'go-to-page'; page: number }
   | { type: 'zoom-in' }
   | { type: 'zoom-out' }
+  | { type: 'set-zoom'; zoom: number }
   | { type: 'reset-zoom' }
   /**
    * Move around the zoomed document. `dx` and `dy` are fractions of the
@@ -143,6 +144,9 @@ export function applyReaderAction(state: ReaderState, action: ReaderAction): Rea
       return { state: withZoom(state, state.zoom + ZOOM_STEP), movement: null };
     case 'zoom-out':
       return { state: withZoom(state, state.zoom - ZOOM_STEP), movement: null };
+    case 'set-zoom':
+      if (!Number.isFinite(action.zoom)) return { state, movement: null };
+      return { state: withZoom(state, action.zoom), movement: null };
     case 'reset-zoom':
       return { state: withZoom(state, INITIAL_ZOOM), movement: null };
     case 'move':
