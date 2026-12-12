@@ -542,6 +542,26 @@ Pending manual check with a real camera and an open PDF.
 Decision:
 Pending the student's manual evaluation.
 
+## 2026-12-12 — Clarify pinch activation and release
+
+Observation:
+The student reported that initial pinch activation was inconsistent and that moving fingers after reaching the desired zoom continued to change the PDF.
+
+Reason:
+Provide a clear zoom lifecycle while keeping a stationary valid pinch active and allowing reactivation without removing the hand.
+
+Change:
+The pinch classifier now tolerates one unclear supporting finger while continuing to reject extended supporting fingers. Zoom now ends only after a clearly non-pinch posture is held for the configured release time; holding a valid pinch at any distance does not end it. After release, the committed zoom remains locked until a new pinch is detected.
+
+Checks:
+`npm test`: 16 test files, 225 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation: hold a valid pinch still, zoom, change to a relaxed non-pinch posture, move the hand freely, then pinch again without leaving the camera view.
+
+Decision:
+Pending the student's manual evaluation.
+
 ## 2026-12-12 — Improve continuous zoom gesture recognition
 
 Observation:

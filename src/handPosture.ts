@@ -125,7 +125,10 @@ function classifyPosture(
     return 'v-sign';
   }
 
-  const otherFingersFolded = middle === 'folded' && ring === 'folded' && pinky === 'folded';
+  const otherFingersAreNotExtended = middle !== 'extended' && ring !== 'extended' && pinky !== 'extended';
+  const foldedOtherFingerCount = [middle, ring, pinky].filter((finger) => finger === 'folded').length;
+  const otherFingersFolded =
+    otherFingersAreNotExtended && foldedOtherFingerCount >= config.pinchMinimumFoldedFingers;
   if (!otherFingersFolded) return 'unknown';
 
   // Pointing and the zoom posture differ only by the thumb: tucked in, or taking part.

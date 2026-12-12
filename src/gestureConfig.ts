@@ -41,6 +41,8 @@ export const GESTURE_CONFIG = {
     pinchClosedMaxDistance: 0.5,
     /** Touching fingertips must be at least this far from the index knuckle, otherwise it is a fist (hand sizes). */
     pinchMinReach: 0.4,
+    /** A natural pinch may have one supporting finger between folded and unclear. */
+    pinchMinimumFoldedFingers: 2,
   },
 
   /** Rules shared by every gesture. */
@@ -89,7 +91,7 @@ export const GESTURE_CONFIG = {
   /** Thumb and index finger moving apart or together: zoom in or out, one step at a time. */
   zoom: {
     /** Zoom tolerates this long of a temporary posture fluctuation. */
-    postureGraceMs: 180,
+    postureGraceMs: 240,
     /** The zoom posture must first be held this long with the fingers not moving. */
     steadyMs: 250,
     /** How much the distance between the fingertips may change while still counting as "not moving" (hand sizes). */
@@ -102,10 +104,8 @@ export const GESTURE_CONFIG = {
     previewSensitivity: 1.2,
     /** Smooths the displayed zoom preview without making it feel sluggish. */
     previewSmoothing: 0.45,
-    /** Holding the fingers this far apart releases the current zoom gesture. */
-    releaseDistance: 0.95,
-    /** The release distance must be held this long before the gesture is re-armed. */
-    releaseHoldMs: 250,
+    /** A clearly non-pinch posture must be held this long to end the gesture. */
+    releasePostureMs: 220,
   },
 
   /** Raised index finger, moving the hand: move around the zoomed document. */

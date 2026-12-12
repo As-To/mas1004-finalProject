@@ -323,7 +323,7 @@ describe('zoom gestures', () => {
     large.hold(PINCH_OPEN, MIDDLE, 500);
 
     expect(small.lastUpdate?.debug.zoomPhase).toBe('tracking');
-    expect(large.lastUpdate?.debug.zoomPhase).toBe('steadying');
+    expect(large.lastUpdate?.debug.zoomPhase).toBe('tracking');
   });
 
   it('works with either hand, at different sizes and angles', () => {
@@ -427,7 +427,7 @@ describe('zoom gestures', () => {
     simulator.change(pinch(0.5), PINCH_OPEN, MIDDLE, MIDDLE, 300);
     simulator.hold(PINCH_OPEN, MIDDLE, 400);
     expect(simulator.actions).toEqual([]);
-    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('steadying');
+    expect(simulator.lastUpdate?.debug.zoomPhase).toBe('tracking');
   });
 
   it('accepts the other direction once the first gesture has ended', () => {
@@ -471,7 +471,8 @@ describe('zoom gestures', () => {
     simulator.hold(pinch(0.5), MIDDLE, 300);
     const firstGestureActions = simulator.actions.length;
 
-    simulator.hold(PINCH_OPEN, MIDDLE, GESTURE_CONFIG.zoom.releaseHoldMs + 400);
+    simulator.hold(FIST, MIDDLE, GESTURE_CONFIG.zoom.releasePostureMs + 400);
+    simulator.hold(PINCH_OPEN, MIDDLE, LONG_ENOUGH_TO_STEADY);
     simulator.change(PINCH_OPEN, pinch(0.5), MIDDLE, MIDDLE, 300);
     simulator.hold(pinch(0.5), MIDDLE, 300);
 
