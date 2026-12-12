@@ -542,6 +542,46 @@ Pending manual check with a real camera and an open PDF.
 Decision:
 Pending the student's manual evaluation.
 
+## 2026-12-12 — Improve continuous zoom gesture recognition
+
+Observation:
+The student reported inconsistent zoom recognition, unreliable direction switching, difficulty repeating zoom gestures, and a need to remove the hand from view.
+
+Reason:
+Make zoom recognition more reliable while preserving protection against accidental actions.
+
+Change:
+Added configurable pinch-distance smoothing, multi-frame threshold confirmation, zoom-specific posture grace, explicit release after holding the fingers wide, and natural direction switching within one active pinch. A released pinch can re-arm while the hand remains visible. Other gestures, targeted zooming and PDF rendering were not changed.
+
+Checks:
+`npm test`: 16 test files, 225 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation with the camera: zoom in, reverse to zoom out, release and start another zoom without removing the hand.
+
+Decision:
+Pending the student's manual evaluation.
+
+## 2026-12-12 — Anchor gesture zoom to the fingertip
+
+Observation:
+The student requested that zoom target the calibrated index fingertip rather than the centre of the PDF.
+
+Reason:
+Keep the intended recipe area stable while the existing pinch gesture changes zoom.
+
+Change:
+Captured the calibrated, smoothed index position when the existing pinch posture begins. Gesture zoom actions now preserve the corresponding document coordinate after each PDF render. Manual zoom continues using its previous top-left reset behaviour. Gesture recognition and zoom thresholds were not changed.
+
+Checks:
+`npm test`: 16 test files, 224 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation with an open PDF: begin a pinch over a target, zoom in and out, and verify that the target remains beneath the fingertip.
+
+Decision:
+Pending the student's manual evaluation.
+
 ## 2026-12-12 — Set pointer calibration defaults
 
 Observation:

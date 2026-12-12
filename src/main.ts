@@ -397,6 +397,9 @@ function clampUnit(value: number): number {
 
 type TrackingPoint = { x: number; y: number };
 let smoothedTrackingPoints: { thumb: TrackingPoint; index: TrackingPoint } | null = null;
+type ZoomAnchor = TrackingPoint & { contentX: number; contentY: number; zoom: number };
+let zoomAnchor: ZoomAnchor | null = null;
+let lastGesturePosture = 'no-hand';
 
 function smoothTrackingPoint(previous: TrackingPoint, target: TrackingPoint): TrackingPoint {
   return {
@@ -457,6 +460,39 @@ function updateTrackingOverlay(landmarks: readonly { x: number; y: number }[] | 
   trackingPinchLine.setAttribute('y2', String(smoothedIndexPoint.y));
 
   trackingOverlay.removeAttribute('hidden');
+}
+
+/** Captures the current calibrated fingertip position in the scrollable document. */
+function captureZoomAnchor(): void {
+  if (!bookShell || !smoothedTrackingPoints || bookShell.clientWidth <= 0 || bookShell.clientHeight <= 0) return;
+
+  const { index } = smoothedTrackingPoints;
+  zoomAnchor = {
+    x: index.x,
+    y: index.y,
+    contentX: bookShell.scrollLeft + index.x * bookShell.clientWidth,
+    contentY: bookShell.scrollTop + index.y * bookShell.clientHeight,
+    zoom: reader.zoom,
+  };
+}
+
+/** Restores the anchored document point after the pages have been rendered at a new zoom. */
+function restoreZoomAnchor(anchor: ZoomAnchor): void {
+  if (!bookShell) return;
+  const scaleRatio = reader.zoom / anchor.zoom;
+  bookShell.scrollTo({
+    left: clampScroll(
+      anchor.contentX * scaleRatio - anchor.x * bookShell.clientWidth,
+      bookShell.scrollWidth,
+      bookShell.clientWidth,
+    ),
+    top: clampScroll(
+      anchor.contentY * scaleRatio - anchor.y * bookShell.clientHeight,
+      bookShell.scrollHeight,
+      bookShell.clientHeight,
+    ),
+    behavior: 'auto',
+  });
 }
 
 async function renderCurrentPair(): Promise<void> {
@@ -567,10 +603,14 @@ function dispatch(action: ReaderAction, source: 'manual' | 'gesture' = 'manual')
 
   if (reader !== before) {
     const zoomChanged = reader.zoom !== before.zoom;
+    const anchorForRender =
+      source === 'gesture' && zoomChanged && zoomAnchor ? { ...zoomAnchor } : null;
     updateNavigationState();
     void requestRender().then(() => {
-      // A new zoom level starts from the top left corner of the pages.
-      if (zoomChanged) bookShell?.scrollTo({ left: 0, top: 0 });
+      if (zoomChanged) {
+        if (anchorForRender) restoreZoomAnchor(anchorForRender);
+        else bookShell?.scrollTo({ left: 0, top: 0 });
+      }
     });
   }
 
@@ -686,6 +726,7 @@ function setClosedDocumentInterface(): void {
   if (documentDescription) documentDescription.textContent = 'Choose a PDF stored on this computer. It will stay in the browser only.';
   if (documentMessage) documentMessage.textContent = 'PDF files are processed locally in this browser.';
   showEmptyState('Import a PDF to begin reading');
+  zoomAnchor = null;
   updateNavigationState();
 }
 
@@ -702,6 +743,8 @@ fileInput?.addEventListener('change', async () => {
     reader = openDocument(document.pdf.numPages);
     // A gesture started on the previous document must not act on the new one.
     gestureControl.reset();
+    zoomAnchor = null;
+    lastGesturePosture = 'no-hand';
     resetSearch();
     setOpenDocumentInterface(file.name, document.pdf.numPages);
     await requestRender();
@@ -717,6 +760,8 @@ fileInput?.addEventListener('change', async () => {
 closeButton?.addEventListener('click', async () => {
   reader = NO_DOCUMENT;
   gestureControl.reset();
+  zoomAnchor = null;
+  lastGesturePosture = 'no-hand';
   await documentManager.close();
   resetSearch();
   setClosedDocumentInterface();
@@ -769,6 +814,8 @@ function stopHandDetection(): void {
   handLandmarker = null;
   // Disabling the camera cancels any gesture in progress.
   gestureControl.reset();
+  zoomAnchor = null;
+  lastGesturePosture = 'no-hand';
   lastGestureAction = null;
   if (handDebugOverlay) clearHandDebug(handDebugOverlay);
   clearTrackingOverlay();
@@ -799,8 +846,10 @@ async function startHandDetection(): Promise<void> {
         const now = performance.now();
         const result = handLandmarker.detectForVideo(cameraVideo, now);
         const aspectRatio = cameraVideo.videoHeight > 0 ? cameraVideo.videoWidth / cameraVideo.videoHeight : undefined;
-        const gestures = gestureControl.update(result.landmarks[0] ?? null, now, aspectRatio);
         updateTrackingOverlay(result.landmarks[0] ?? null);
+        const gestures = gestureControl.update(result.landmarks[0] ?? null, now, aspectRatio);
+        if (gestures.debug.posture === 'pinch' && lastGesturePosture !== 'pinch') captureZoomAnchor();
+        lastGesturePosture = gestures.debug.posture;
         for (const outcome of gestures.outcomes) {
           lastGestureAction = { action: outcome.action, timeMs: now, ignoredBecause: outcome.ignoredBecause };
         }

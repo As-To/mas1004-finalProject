@@ -397,7 +397,7 @@ describe('zoom gestures', () => {
     expect(simulator.actions).toEqual([]);
   });
 
-  it('does not zoom back out when the fingers relax after a zoom-in', () => {
+  it('switches direction when the fingers reverse after a zoom-in', () => {
     const simulator = new GestureSimulator();
 
     simulator.hold(PINCH_CLOSED, MIDDLE, LONG_ENOUGH_TO_STEADY);
@@ -408,7 +408,8 @@ describe('zoom gestures', () => {
     simulator.hold(pinch(0.1), MIDDLE, 800);
 
     expect(zoomIns).toBeGreaterThan(0);
-    expect(simulator.actionTypes).toEqual(Array(zoomIns).fill('zoom-in'));
+    expect(simulator.actionTypes.slice(0, zoomIns)).toEqual(Array(zoomIns).fill('zoom-in'));
+    expect(simulator.actionTypes.slice(zoomIns)).toContain('zoom-out');
   });
 
   it('zooms in further when the fingers open again in the same gesture', () => {
@@ -438,7 +439,7 @@ describe('zoom gestures', () => {
     expect(simulator.actionTypes).toEqual(['zoom-in', 'zoom-in', 'zoom-out', 'zoom-out']);
   });
 
-  it('keeps its direction through a short loss of the posture', () => {
+  it('allows a direction switch after a short posture loss', () => {
     const simulator = new GestureSimulator();
     const shortLoss = GESTURE_CONFIG.general.postureGraceMs + 60;
     expect(shortLoss).toBeLessThan(GESTURE_CONFIG.general.gestureEndMs);
@@ -452,7 +453,24 @@ describe('zoom gestures', () => {
     simulator.change(pinch(0.6), PINCH_CLOSED, MIDDLE, MIDDLE, 300);
     simulator.hold(PINCH_CLOSED, MIDDLE, 300);
 
-    expect(simulator.actionTypes).toEqual(Array(zoomIns).fill('zoom-in'));
+    expect(simulator.actionTypes.slice(0, zoomIns)).toEqual(Array(zoomIns).fill('zoom-in'));
+    expect(simulator.actionTypes.slice(zoomIns)).toContain('zoom-out');
+  });
+
+  it('re-arms while the hand remains visible after holding the release distance', () => {
+    const simulator = new GestureSimulator();
+
+    simulator.hold(PINCH_CLOSED, MIDDLE, LONG_ENOUGH_TO_STEADY);
+    simulator.change(PINCH_CLOSED, pinch(0.5), MIDDLE, MIDDLE, 300);
+    simulator.hold(pinch(0.5), MIDDLE, 300);
+    const firstGestureActions = simulator.actions.length;
+
+    simulator.hold(PINCH_OPEN, MIDDLE, GESTURE_CONFIG.zoom.releaseHoldMs + 400);
+    simulator.change(PINCH_OPEN, pinch(0.5), MIDDLE, MIDDLE, 300);
+    simulator.hold(pinch(0.5), MIDDLE, 300);
+
+    expect(firstGestureActions).toBeGreaterThan(0);
+    expect(simulator.actionTypes.slice(firstGestureActions)).toContain('zoom-out');
   });
 
   it('cancels the zoom when the hand is lost, without producing an action', () => {

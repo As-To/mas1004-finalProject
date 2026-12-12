@@ -88,14 +88,24 @@ export const GESTURE_CONFIG = {
 
   /** Thumb and index finger moving apart or together: zoom in or out, one step at a time. */
   zoom: {
+    /** Zoom tolerates this long of a temporary posture fluctuation. */
+    postureGraceMs: 180,
     /** The zoom posture must first be held this long with the fingers not moving. */
     steadyMs: 250,
     /** How much the distance between the fingertips may change while still counting as "not moving" (hand sizes). */
-    steadyTolerance: 0.1,
+    steadyTolerance: 0.12,
+    /** Exponential smoothing applied to the measured pinch distance. */
+    distanceSmoothing: 0.45,
     /** Change in distance between the fingertips needed for the first zoom step (hand sizes). */
     firstStepDistance: 0.25,
     /** Change needed for each further zoom step in the same direction (hand sizes). */
     stepDistance: 0.15,
+    /** Number of consecutive frames required before a distance threshold acts. */
+    confirmationFrames: 2,
+    /** Holding the fingers this far apart releases the current zoom gesture. */
+    releaseDistance: 0.95,
+    /** The release distance must be held this long before the gesture is re-armed. */
+    releaseHoldMs: 250,
   },
 
   /** Raised index finger, moving the hand: move around the zoomed document. */

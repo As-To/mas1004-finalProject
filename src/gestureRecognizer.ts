@@ -50,8 +50,22 @@ type SwipeProgress =
 type ZoomDirection = 1 | -1;
 
 type ZoomProgress =
-  | { phase: 'steadying'; steadyDistance: number; steadySinceMs: number }
-  | { phase: 'tracking'; anchor: number; previousDistance: number };
+  | {
+      phase: 'steadying';
+      steadyDistance: number;
+      steadySinceMs: number;
+      releaseSinceMs: number | null;
+      confirmationDirection: ZoomDirection | null;
+      confirmationFrames: number;
+    }
+  | {
+      phase: 'tracking';
+      anchor: number;
+      previousDistance: number;
+      releaseSinceMs: number | null;
+      confirmationDirection: ZoomDirection | null;
+      confirmationFrames: number;
+    };
 
 type MoveProgress = {
   /** Smoothed position of the palm, in image heights. */
@@ -78,6 +92,7 @@ export class GestureRecognizer {
    * until the gesture has ended. Relaxing the fingers afterwards does not undo the zoom.
    */
   private zoomDirection: ZoomDirection | null = null;
+  private smoothedPinchDistance: number | null = null;
   private move: MoveProgress | null = null;
 
   /**
@@ -100,6 +115,7 @@ export class GestureRecognizer {
     this.cancelGestureInProgress();
     this.swipeCooldownUntilMs = Number.NEGATIVE_INFINITY;
     this.zoomDirection = null;
+    this.smoothedPinchDistance = null;
     this.waitingForEnd.clear();
     this.previousFrame = null;
     this.status = 'no hand';
@@ -200,7 +216,10 @@ export class GestureRecognizer {
       return true;
     }
 
-    if (this.current && timestampMs - this.current.lastSeenMs <= this.config.general.postureGraceMs) {
+    const graceMs = this.current?.posture === 'pinch'
+      ? this.config.zoom.postureGraceMs
+      : this.config.general.postureGraceMs;
+    if (this.current && timestampMs - this.current.lastSeenMs <= graceMs) {
       return false;
     }
 
@@ -216,6 +235,7 @@ export class GestureRecognizer {
     this.swipe = null;
     this.zoom = null;
     this.move = null;
+    this.smoothedPinchDistance = null;
   }
 
   private updateWaitingForEnd(posture: Posture | null, timestampMs: number): void {
@@ -338,25 +358,62 @@ export class GestureRecognizer {
    */
   private updateZoom(hand: HandMeasurements, timestampMs: number): GestureAction | null {
     const config = this.config.zoom;
-    const pinchDistance = hand.pinchDistance;
+    const pinchDistance = this.smoothedPinchDistance === null
+      ? (this.smoothedPinchDistance = hand.pinchDistance)
+      : (this.smoothedPinchDistance += (hand.pinchDistance - this.smoothedPinchDistance) * config.distanceSmoothing);
 
     if (!this.zoom) {
-      this.zoom = { phase: 'steadying', steadyDistance: pinchDistance, steadySinceMs: timestampMs };
+      this.zoom = {
+        phase: 'steadying',
+        steadyDistance: pinchDistance,
+        steadySinceMs: timestampMs,
+        releaseSinceMs: null,
+        confirmationDirection: null,
+        confirmationFrames: 0,
+      };
       this.status = 'zoom: hold thumb and index finger steady';
       return null;
     }
 
     if (this.zoom.phase === 'steadying') {
       if (Math.abs(pinchDistance - this.zoom.steadyDistance) > config.steadyTolerance) {
-        this.zoom = { phase: 'steadying', steadyDistance: pinchDistance, steadySinceMs: timestampMs };
+        this.zoom = {
+          phase: 'steadying',
+          steadyDistance: pinchDistance,
+          steadySinceMs: timestampMs,
+          releaseSinceMs: null,
+          confirmationDirection: null,
+          confirmationFrames: 0,
+        };
         this.status = 'zoom: hold thumb and index finger steady';
       } else if (timestampMs - this.zoom.steadySinceMs >= config.steadyMs) {
-        this.zoom = { phase: 'tracking', anchor: pinchDistance, previousDistance: pinchDistance };
+        this.zoom = {
+          phase: 'tracking',
+          anchor: pinchDistance,
+          previousDistance: pinchDistance,
+          releaseSinceMs: null,
+          confirmationDirection: null,
+          confirmationFrames: 0,
+        };
         this.status = this.zoomReadyStatus();
       } else {
         this.status = 'zoom: hold thumb and index finger steady';
       }
       return null;
+    }
+
+    if (pinchDistance >= config.releaseDistance) {
+      const releaseSinceMs = this.zoom.releaseSinceMs ?? timestampMs;
+      this.zoom.releaseSinceMs = releaseSinceMs;
+      if (timestampMs - releaseSinceMs >= config.releaseHoldMs) {
+        this.cancelGestureInProgress();
+        this.zoomDirection = null;
+        this.waitingForEnd.delete('pinch');
+        this.status = 'zoom: released, hold the pinch posture to start again';
+        return null;
+      }
+    } else {
+      this.zoom.releaseSinceMs = null;
     }
 
     // Use the smaller of the last two changes, so a single wrong frame cannot zoom.
@@ -366,16 +423,30 @@ export class GestureRecognizer {
 
     const needed = this.zoomDirection === null ? config.firstStepDistance : config.stepDistance;
     let direction: ZoomDirection | null = null;
-    if (opened >= needed && this.zoomDirection !== -1) direction = 1;
-    else if (closed >= needed && this.zoomDirection !== 1) direction = -1;
+    if (opened >= needed) direction = 1;
+    else if (closed >= needed) direction = -1;
 
     if (direction === null) {
+      this.zoom.confirmationDirection = null;
+      this.zoom.confirmationFrames = 0;
       this.status = this.zoomReadyStatus();
+      return null;
+    }
+
+    if (this.zoom.confirmationDirection === direction) this.zoom.confirmationFrames += 1;
+    else {
+      this.zoom.confirmationDirection = direction;
+      this.zoom.confirmationFrames = 1;
+    }
+    if (this.zoom.confirmationFrames < config.confirmationFrames) {
+      this.status = `zoom: confirming ${direction === 1 ? 'zoom-in' : 'zoom-out'}`;
       return null;
     }
 
     this.zoom.anchor += direction * needed;
     this.zoomDirection = direction;
+    this.zoom.confirmationDirection = null;
+    this.zoom.confirmationFrames = 0;
     this.waitingForEnd.set('pinch', timestampMs);
 
     const action: GestureAction = direction === 1 ? { type: 'zoom-in' } : { type: 'zoom-out' };
