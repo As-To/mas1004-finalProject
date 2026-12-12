@@ -542,6 +542,26 @@ Pending manual check with a real camera and an open PDF.
 Decision:
 Pending the student's manual evaluation.
 
+## 2026-12-12 — Re-enable pointing gesture
+
+Observation:
+The student reported that zoom and swipe gestures were working well and requested reactivation of the temporarily disabled pointing gesture.
+
+Reason:
+Restore pointing-based document movement while leaving the other gesture behavior unchanged.
+
+Change:
+Set the pointing gesture dispatch flag back to enabled. Visual fingertip tracking and all existing gesture recognition remain unchanged.
+
+Checks:
+`npm test`: 16 test files, 226 tests passed. `npm run build` passed. `git diff --check` passed.
+
+After the change:
+Pending manual evaluation of pointing movement with a zoomed PDF.
+
+Decision:
+Pending the student's manual evaluation.
+
 ## 2026-12-12 — Track swipes from the first open-palm frame
 
 Observation:

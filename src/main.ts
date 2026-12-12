@@ -289,8 +289,7 @@ let cameraStream: MediaStream | null = null;
 let handLandmarker: HandLandmarker | null = null;
 let handDetectionFrame: number | null = null;
 let handDetectionSession = 0;
-// Temporary experiment: keep the visual pointer, but disable pointing-finger document movement.
-const POINTING_GESTURE_ENABLED = false;
+const POINTING_GESTURE_ENABLED = true;
 /** Gestures send their actions through the same `dispatch` as the manual controls. */
 const gestureControl = new GestureControl(
   () => reader,
