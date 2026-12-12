@@ -238,12 +238,23 @@ type TrackingCalibration = {
   verticalOffset: number;
 };
 
+// const DEFAULT_TRACKING_CALIBRATION: TrackingCalibration = {
+//   horizontalSensitivity: 2.25,
+//   verticalSensitivity: 1.3,
+//   horizontalOffset: 0,
+//   verticalOffset: -0.45,
+// };
+
 const DEFAULT_TRACKING_CALIBRATION: TrackingCalibration = {
-  horizontalSensitivity: 2.25,
-  verticalSensitivity: 1.3,
-  horizontalOffset: 0,
+  horizontalSensitivity: 2.15,
+  verticalSensitivity: 1.2,
+  horizontalOffset: -0.2,
   verticalOffset: -0.45,
 };
+
+
+
+
 const TRACKING_CALIBRATION_KEY = 'hands-free-cookbook.pointer-calibration';
 /** Visual-only smoothing: higher values follow faster, lower values reduce jitter more. */
 const TRACKING_SMOOTHING = 0.4;
